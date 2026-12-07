@@ -9,7 +9,7 @@ using Osysharp.Qualifications;
 public class QualificationRequirements : IShiftRequirements {
   public string? Unmet(Principal worker, string requirement, DateTime on) {
     if (!QualificationKind.Any(k => k.Key == requirement)) { return "no qualification of that kind is recognised here."; }
-    var check = CheckQualification(worker, requirement, DateOnly.FromDateTime(on));
+    var check = QualificationRecords.Check(worker, requirement, DateOnly.FromDateTime(on));
     return check.IsValid ? null : check.Reason;
   }
 }

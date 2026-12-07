@@ -52,11 +52,11 @@ using Osysharp.Qualifications;
 [runas(Bo)]
 void a_certificate_that_lapses_before_the_shift_refuses_it_in_the_qualifications_kits_words() {
   // It still holds today — what counts is the day of the shift.
-  Assert.True(HasValidQualification(Bo, "first-aid"));
+  Assert.True(QualificationRecords.HasValid(Bo, "first-aid"));
   Assert.Equal("First aid post needs a first aid certificate: First aid certificate expired on 5 July 2026.",
                ClaimShift(Shift.Single(s => s.Title == "Main stage post")).Message);
   runas(Cat) {
-    RecordQualification(Bo, "first-aid");
+    Qualification.Record(Bo, "first-aid");
     Assert.True(AssignShift(Shift.Single(s => s.Title == "Main stage post"), Bo).IsAssigned);
   }
 }
