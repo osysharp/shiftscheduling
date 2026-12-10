@@ -1,0 +1,15 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// The manager's week.
+[Route("/staff/rota")] [Layout(WorkspaceFrame)] [Authorize(ManagesShifts)] [Render(CSR)] [Title("Rota")]
+[Nav("Rota", Order = 41)]
+public component RotaWeekPage() {
+  render {
+    Stack(gap: 6, w: "100%") {
+      PageHead("Rota", subtitle: "Build the week as drafts, fill the places, then publish it to everyone on it.");
+      RotaWeek();
+    }
+  }
+}

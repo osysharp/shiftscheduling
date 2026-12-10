@@ -1,0 +1,4 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Whoever reads the rota: those who work shifts and those who run it.
+virtual policy SeesShifts => WorksShifts || ManagesShifts;

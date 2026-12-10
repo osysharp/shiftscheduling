@@ -1,0 +1,10 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// Shifts went on the rota — everybody on them is named, to be told once rather than once a shift.
+[Event("Shifts published")]
+public sealed class ShiftsPublished {
+  public List<Shift> Shifts;
+  public List<Principal> Workers;
+}

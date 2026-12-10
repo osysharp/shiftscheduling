@@ -1,0 +1,14 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// Positions, and what working one requires.
+[Route("/staff/rota/positions")] [Layout(WorkspaceFrame)] [Authorize(ManagesShifts)] [Render(CSR)] [Title("Positions")]
+public component RotaPositionsPage() {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "960px") {
+      PageHead("Positions", subtitle: "The kinds of work a shift is for, and what a person must hold to work one.");
+      RotaPositions();
+    }
+  }
+}

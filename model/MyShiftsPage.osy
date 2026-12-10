@@ -1,0 +1,27 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+// The kit's pages, served at its routes in every app that uses it — in the app's own shell and theme:
+//
+//     /shifts                    MyShiftsPage        the signed-in person's shifts, open shifts, cover, time off
+//     /staff/rota                RotaWeekPage        the manager's week: build, fill, publish, hours
+//     /staff/rota/requests       RotaRequestsPage    time off and cover waiting for an answer
+//     /staff/rota/positions      RotaPositionsPage   positions, and what working one requires
+//
+// ⚑ AN APP TAKES ONE OVER by declaring a component of the same name — with a `[Route]` of its own it is served there
+//   instead; without one, the address is not served. The parts (`MyShifts`, `RotaWeek`, `RotaRequests`, `RotaPositions`,
+//   `ShiftCardView`) are `[Composable]`, for a page of the app's own. Every colour, face and size is a theme token, so a
+//   look re-skins them.
+
+/// The signed-in person's shifts.
+[Route("/shifts")] [Layout(WorkspaceFrame)] [Authorize(SeesShifts)] [Render(CSR)] [Title("Your shifts")]
+[Nav("My shifts", Order = 40)]
+public component MyShiftsPage() {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "1040px") {
+      PageHead("Your shifts", subtitle: "Where you work next, shifts you can pick up, and the days you are away.");
+      MyShifts();
+    }
+  }
+}

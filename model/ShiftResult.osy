@@ -1,0 +1,12 @@
+namespace Osysharp.ShiftScheduling;
+
+/// What asking for a place came to. ⚠ Appended, never inserted.
+public enum ShiftResult {
+  /// On the shift.
+  Assigned,
+  /// Refused — `Message` says why.
+  Refused,
+  /// Allowed only knowingly: the person said they are not free then, or it takes them past the week's hours. A manager
+  /// asks again with `despiteWarnings: true`.
+  NeedsConfirmation,
+}

@@ -1,0 +1,55 @@
+# Osysharp.ShiftScheduling — changes
+
+## 1.0.0
+- Grouped into classes (`osy restructure`). Calls move:
+  - `AcceptCover(request)` → `request.Accept()`
+  - `AddShift(…)` → `Shift.Plan(…)`
+  - `AssignShift(…)` → `ShiftAssignment.Assign(…)`
+  - `CancelShift(shift, …)` → `shift.Cancel(…)`
+  - `ClaimShift(…)` → `ShiftAssignment.Claim(…)`
+  - `CopyWeek(…)` → `Shift.CopyWeek(…)`
+  - `CoverAwaitingApproval(…)` → `ShiftCoverRequest.AwaitingApproval(…)`
+  - `CoverOffersFor(…)` → `ShiftCoverRequest.OffersFor(…)`
+  - `CoverWaiting()` → `CoverLine.AwaitingApproval()`
+  - `CrewOf(shift)` → `shift.Crew()`
+  - `DecideCover(request, …)` → `request.Decide(…)`
+  - `DecideTimeOff(request, …)` → `request.Decide(…)`
+  - `DeleteDraftShift(shift)` → `shift.DeleteDraft()`
+  - `DropShift(assignment)` → `assignment.Drop()`
+  - `EraseRotaDataOf(…)` → `RotaRecords.EraseOf(…)`
+  - `FindRotaPeople(…)` → `RotaPerson.Find(…)`
+  - `ForgetUnavailability(u)` → `u.Forget()`
+  - `HoursBetween(…)` → `WorkerHours.ByPerson(…)`
+  - `HoursOf(…)` → `WorkerHours.ForWorker(…)`
+  - `MarkUnavailable(…)` → `Unavailability.Mark(…)`
+  - `MyRotaView()` → `MyRota.Read()`
+  - `OpenPlaces(shift)` → `shift.OpenPlaces()`
+  - `OpenShiftsFor(…)` → `Shift.OpenFor(…)`
+  - `PublishShift(shift)` → `shift.Publish()`
+  - `PublishShifts(…)` → `Shift.PublishBetween(…)`
+  - `RecordTimeOff(…)` → `TimeOffRequest.Record(…)`
+  - `RequestCover(…)` → `ShiftCoverRequest.AskForCover(…)`
+  - `RequestSwap(…)` → `ShiftCoverRequest.OfferSwap(…)`
+  - `RequestTimeOff(…)` → `TimeOffRequest.Submit(…)`
+  - `RotaDayStart(…)` → `RotaClock.DayStart(…)`
+  - `RotaInstant(…)` → `RotaClock.Instant(…)`
+  - `RotaLocal(…)` → `RotaClock.Local(…)`
+  - `RotaName(…)` → `RotaWords.Name(…)`
+  - `RotaToday()` → `RotaClock.Today()`
+  - `RotaWeekOf(…)` → `RotaClock.MondayOf(…)`
+  - `RotaWeekOfDay(…)` → `RotaWeekView.Read(…)`
+  - `ShiftCardOf(…)` → `ShiftCard.OfShift(…)`
+  - `ShiftHours(s)` → `s.Hours()`
+  - `ShiftsOf(…)` → `ShiftAssignment.HeldBy(…)`
+  - `TimeOffAhead()` → `TimeOffLine.Ahead()`
+  - `TimeOffWaiting()` → `TimeOffLine.AwaitingAnswer()`
+  - `Unassign(assignment)` → `assignment.Unassign()`
+  - `UnavailabilityText(u)` → `u.InWords()`
+  - `UpdateShift(shift, …)` → `shift.Change(…)`
+  - `WeekHoursOf(…)` → `WorkerHours.InWeekOf(…)`
+  - `WhyNotOnShift(shift, …)` → `shift.WhyNotOn(…)`
+  - `WithdrawCover(request)` → `request.Withdraw()`
+  - `WithdrawTimeOff(request)` → `request.Withdraw()`
+- No longer public, so a project cannot call them: `DaysText(…)`, `ReminderDueAt(…)`, `ReminderWait(…)`, `RotaZone()`, `ShiftTimes(…)`, `TimeOffEnds(…)`, `TimeOffStarts(…)`, `UnavailableDuring(…)`, `WeekdayName(…)`, `WhyNotCover(…)`. They are the package's own now.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.ShiftScheduling@1;`, then the calls above.

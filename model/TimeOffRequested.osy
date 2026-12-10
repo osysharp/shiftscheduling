@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A request for time off was made.
+[Event("Time off requested")]
+public sealed class TimeOffRequested { public TimeOffRequest Request; }

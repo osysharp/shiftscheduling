@@ -1,0 +1,10 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// A published shift moved — its times changed. The people on it are named.
+[Event("Shift changed")]
+public sealed class ShiftChanged {
+  public Shift Shift;
+  public List<Principal> Workers;
+}

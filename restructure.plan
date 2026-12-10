@@ -1,0 +1,351 @@
+# restructure.plan — Osysharp.ShiftScheduling
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 124 declarations: 72 given a home (33 as instance members, 1 beside their type), 0 tied, 0 with no home, 52 stay.
+# names: 57 renamed, 0 need a name, 14 keep theirs.
+
+## dependents — 4 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../privacy-shift-scheduling               package
+../privacy-shift-scheduling/tests         app
+../shift-scheduling-qualifications        package
+../shift-scheduling-qualifications/tests  app
+
+## docs — 2 pages read, 5 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/ui/shift-scheduling-kit.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/shift-scheduling-kit.md:55
+# left untouched, does not parse as Osy#: README.md:37
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# model/Assigning.osy:13: Refused
+# model/Assigning.osy:160: Refused
+# model/Assigning.osy:178: Refused
+# model/Schedule.osy:41: Refused
+# model/TimeOff.osy:104: Refused
+
+## homes — name, kind, home, as; why; how many references name it
+AcceptCover             function  -> ShiftCoverRequest   instance (request)  # first parameter · 10 references in 5 files
+AddShift                function  -> Shift               static              # returns its type · 5 references in 3 files
+AssignShift             function  -> ShiftAssignment     static              # named in ShiftAssignment's security · 16 references in 6 files
+CancelShift             function  -> Shift               instance (shift)    # named in Shift's security · 6 references in 4 files
+ClaimShift              function  -> ShiftAssignment     static              # named in ShiftAssignment's security · 27 references in 7 files
+CopyWeek                function  -> Shift               static              # names it most · 2 references in 2 files
+CoverAwaitingApproval   function  -> ShiftCoverRequest   static              # returns its type · 2 references in 2 files
+CoverLineOf             function  -> CoverLine           static              # pinned · 2 references in 1 file
+CoverOffersFor          function  -> ShiftCoverRequest   static              # returns its type · 4 references in 2 files
+CoverWaiting            function  -> CoverLine           static              # pinned · 1 reference in 1 file
+Covered                 function  -> ShiftCoverRequest   instance (request)  # first parameter · 2 references in 1 file
+CrewOf                  function  -> Shift               instance (shift)    # first parameter · 8 references in 5 files
+DaysText                function  -> RotaWords           static              # pinned · 1 reference in 1 file
+DecideCover             function  -> ShiftCoverRequest   instance (request)  # first parameter · 8 references in 4 files
+DecideTimeOff           function  -> TimeOffRequest      instance (request)  # named in TimeOffRequest's security · 6 references in 4 files
+DeleteDraftShift        function  -> Shift               instance (shift)    # first parameter · 4 references in 4 files
+DropShift               function  -> ShiftAssignment     instance (assignment) # first parameter · 6 references in 5 files
+EraseRotaDataOf         function  -> RotaRecords         static              # pinned · 6 references in 4 files
+FindRotaPeople          function  -> RotaPerson          static              # pinned · 1 reference in 1 file
+FireReminder            function  -> ShiftAssignment     instance (a)        # first parameter · 2 references in 1 file
+FirstFreePlace          function  -> Shift               instance (shift)    # first parameter · 2 references in 1 file
+ForgetUnavailability    function  -> Unavailability      instance (u)        # first parameter · 1 reference in 1 file
+HardRefusal             function  -> Shift               instance (shift)    # first parameter · 4 references in 2 files
+HoursBetween            function  -> WorkerHours         static              # pinned · 5 references in 3 files
+HoursOf                 function  -> WorkerHours         static              # pinned · 1 reference in 1 file
+MarkUnavailable         function  -> Unavailability      static              # returns its type · 4 references in 3 files
+MyRotaView              function  -> MyRota              static              # pinned · 2 references in 1 file
+OpenPlaces              function  -> Shift               instance (shift)    # first parameter · 8 references in 5 files
+OpenShiftsFor           function  -> Shift               static              # pinned · 1 reference in 1 file
+OwnPlace                function  -> ShiftAssignment     instance (a)        # first parameter · 2 references in 1 file
+Placed                  function  -> ShiftAssignment     instance (a)        # first parameter · 2 references in 1 file
+PublishShift            function  -> Shift               instance (shift)    # first parameter · 4 references in 2 files
+PublishShifts           function  -> Shift               static              # named in Shift's security · 7 references in 5 files
+RecordTimeOff           function  -> TimeOffRequest      static              # named in TimeOffRequest's security · 2 references in 2 files
+Refused                 function  -> ShiftOutcome        static              # pinned · 7 references in 1 file
+ReminderDueAt           function  -> ShiftAssignment     instance (a)        # first parameter · 1 reference in 1 file
+ReminderIsDue           function  -> ShiftAssignment     instance (a)        # first parameter · 2 references in 1 file
+ReminderWait            function  -> ShiftAssignment     instance (a)        # first parameter · 2 references in 2 files
+Removed                 function  -> Shift               instance (shift)    # first parameter · 2 references in 1 file
+RequestCover            function  -> ShiftCoverRequest   static              # named in ShiftCoverRequest's security · 12 references in 5 files
+RequestSwap             function  -> ShiftCoverRequest   static              # named in ShiftCoverRequest's security · 2 references in 2 files
+RequestTimeOff          function  -> TimeOffRequest      static              # named in TimeOffRequest's security · 13 references in 6 files
+RotaDayStart            function  -> RotaClock           static              # pinned · 11 references in 5 files
+RotaInstant             function  -> RotaClock           static              # pinned · 7 references in 3 files
+RotaLocal               function  -> RotaClock           static              # pinned · 12 references in 5 files
+RotaName                function  -> RotaWords           static              # pinned · 16 references in 5 files
+RotaToday               function  -> RotaClock           static              # pinned · 7 references in 2 files
+RotaWeekOf              function  -> RotaClock           static              # pinned · 6 references in 3 files
+RotaWeekOfDay           function  -> RotaWeekView        static              # pinned · 1 reference in 1 file
+RotaZone                function  -> RotaClock           static              # pinned · 3 references in 1 file
+ShiftCardOf             function  -> ShiftCard           static              # pinned · 5 references in 2 files
+ShiftHours              function  -> Shift               instance (s)        # first parameter · 5 references in 3 files
+ShiftTimes              function  -> Shift               instance (s)        # pinned · 2 references in 1 file
+ShiftsOf                function  -> ShiftAssignment     static              # returns its type · 5 references in 3 files
+StopReminderOf          function  -> ShiftAssignment     static              # names it most · 4 references in 3 files
+TimeOffAhead            function  -> TimeOffLine         static              # pinned · 1 reference in 1 file
+TimeOffEnds             function  -> TimeOffRequest      instance (r)        # first parameter · 2 references in 2 files
+TimeOffLineOf           function  -> TimeOffLine         static              # pinned · 3 references in 1 file
+TimeOffStarts           function  -> TimeOffRequest      instance (r)        # first parameter · 2 references in 2 files
+TimeOffWaiting          function  -> TimeOffLine         static              # pinned · 1 reference in 1 file
+Unassign                function  -> ShiftAssignment     instance (assignment) # first parameter · 6 references in 6 files
+UnavailabilityText      function  -> Unavailability      instance (u)        # first parameter · 5 references in 3 files
+UnavailableDuring       function  -> Unavailability      instance (u)        # first parameter · 1 reference in 1 file
+UpdateShift             function  -> Shift               instance (shift)    # named in Shift's security · 5 references in 3 files
+Warning                 function  -> Shift               instance (shift)    # first parameter · 2 references in 1 file
+WeekHoursOf             function  -> WorkerHours         static              # pinned · 3 references in 3 files
+WeekdayName             function  -> Unavailability      static              # pinned · 1 reference in 1 file
+WhyNotCover             function  -> ShiftCoverRequest   instance (request)  # first parameter · 3 references in 1 file
+WhyNotOnShift           function  -> Shift               instance (shift)    # first parameter · 2 references in 2 files
+WithdrawCover           function  -> ShiftCoverRequest   instance (request)  # named in ShiftCoverRequest's security · 3 references in 3 files
+WithdrawTimeOff         function  -> TimeOffRequest      instance (request)  # named in TimeOffRequest's security · 2 references in 2 files
+
+## beside — a workflow stays its own type, in its tracked entity's file
+ShiftReminder           workflow  -> ShiftAssignment     # it tracks ShiftAssignment; a workflow stays its own type
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+ShiftResult             enum      -> model/ShiftResult.osy   # from model/Assigning.osy
+ShiftOutcome            class     -> model/ShiftOutcome.osy  # from model/Assigning.osy
+ShiftAssigned           class     -> model/ShiftAssigned.osy # from model/Assigning.osy
+ShiftUnassigned         class     -> model/ShiftUnassigned.osy # from model/Assigning.osy
+CoverState              enum      -> model/CoverState.osy    # from model/Cover.osy
+ShiftCoverRequest       entity    -> model/ShiftCoverRequest.osy # from model/Cover.osy
+CoverRequested          class     -> model/CoverRequested.osy # from model/Cover.osy
+CoverTaken              class     -> model/CoverTaken.osy    # from model/Cover.osy
+ShiftCovered            class     -> model/ShiftCovered.osy  # from model/Cover.osy
+CoverDeclined           class     -> model/CoverDeclined.osy # from model/Cover.osy
+MyShiftsPage            component -> model/MyShiftsPage.osy  # from model/Pages.osy
+RotaWeekPage            component -> model/RotaWeekPage.osy  # from model/Pages.osy
+RotaRequestsPage        component -> model/RotaRequestsPage.osy # from model/Pages.osy
+RotaPositionsPage       component -> model/RotaPositionsPage.osy # from model/Pages.osy
+ShiftCardView           component -> model/ShiftCardView.osy # from model/Pages.osy
+MyShifts                component -> model/MyShifts.osy      # from model/Pages.osy
+RotaWeek                component -> model/RotaWeek.osy      # from model/Pages.osy
+RotaRequests            component -> model/RotaRequests.osy  # from model/Pages.osy
+RotaPositions           component -> model/RotaPositions.osy # from model/Pages.osy
+ShiftCard               class     -> model/ShiftCard.osy     # from model/Reads.osy
+PlaceCard               class     -> model/PlaceCard.osy     # from model/Reads.osy
+CoverLine               class     -> model/CoverLine.osy     # from model/Reads.osy
+TimeOffLine             class     -> model/TimeOffLine.osy   # from model/Reads.osy
+RotaPerson              class     -> model/RotaPerson.osy    # from model/Reads.osy
+MyRota                  class     -> model/MyRota.osy        # from model/Reads.osy
+RotaDay                 class     -> model/RotaDay.osy       # from model/Reads.osy
+RotaWeekView            class     -> model/RotaWeekView.osy  # from model/Reads.osy
+ShiftReminderDue        class     -> model/ShiftReminderDue.osy # from model/Reminder.osy
+IShiftRule              interface -> model/IShiftRule.osy    # from model/Rota.osy
+IShiftRequirements      interface -> model/IShiftRequirements.osy # from model/Rota.osy
+ShiftSchedulingSetup    class     -> model/ShiftSchedulingSetup.osy # from model/Rota.osy
+ShiftPosition           entity    -> model/ShiftPosition.osy # from model/Rota.osy
+PositionRequirement     entity    -> model/PositionRequirement.osy # from model/Rota.osy
+ShiftState              enum      -> model/ShiftState.osy    # from model/Rota.osy
+Shift                   entity    -> model/Shift.osy         # from model/Rota.osy
+ReminderState           enum      -> model/ReminderState.osy # from model/Rota.osy
+ShiftsPublished         class     -> model/ShiftsPublished.osy # from model/Schedule.osy
+ShiftChanged            class     -> model/ShiftChanged.osy  # from model/Schedule.osy
+ShiftCancelled          class     -> model/ShiftCancelled.osy # from model/Schedule.osy
+WorkerHours             class     -> model/WorkerHours.osy   # from model/Schedule.osy
+TimeOffState            enum      -> model/TimeOffState.osy  # from model/TimeOff.osy
+TimeOffRequest          entity    -> model/TimeOffRequest.osy # from model/TimeOff.osy
+Unavailability          entity    -> model/Unavailability.osy # from model/TimeOff.osy
+TimeOffRequested        class     -> model/TimeOffRequested.osy # from model/TimeOff.osy
+TimeOffDecided          class     -> model/TimeOffDecided.osy # from model/TimeOff.osy
+
+## stays
+CoverDeclined           class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.CoverDeclined`, and its webhook name is made from it — and no migration line renames one
+CoverLine               class     # a class the plan gives members stays its own type
+CoverRequested          class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.CoverRequested`, and its webhook name is made from it — and no migration line renames one
+CoverState              enum      # an enum keeps its name and place (it may type a stored field)
+CoverTaken              class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.CoverTaken`, and its webhook name is made from it — and no migration line renames one
+IShiftRequirements      interface # an interface stays its own type
+IShiftRule              interface # an interface stays its own type
+ManagesShifts           policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+MyRota                  class     # a class the plan gives members stays its own type
+MyShifts                component # a type of its own
+MyShiftsPage            component # a type of its own
+PlaceCard               class     # kept a type of its own: your `keep` line
+PositionRequirement     entity    # a type of its own
+ReminderState           enum      # an enum keeps its name and place (it may type a stored field)
+RotaClock               class     # a class with behaviour stays its own type
+RotaDay                 class     # kept a type of its own: your `keep` line
+RotaPerson              class     # a class the plan gives members stays its own type
+RotaPositions           component # a type of its own
+RotaPositionsPage       component # a type of its own
+RotaRecords             class     # a class with behaviour stays its own type
+RotaRequests            component # a type of its own
+RotaRequestsPage        component # a type of its own
+RotaWeek                component # a type of its own
+RotaWeekPage            component # a type of its own
+RotaWeekView            class     # a class the plan gives members stays its own type
+RotaWords               class     # a class with behaviour stays its own type
+SeesShifts              policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+Shift                   entity    # a type of its own
+ShiftAssigned           class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftAssigned`, and its webhook name is made from it — and no migration line renames one
+ShiftAssignment         entity    # a type of its own
+ShiftCancelled          class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftCancelled`, and its webhook name is made from it — and no migration line renames one
+ShiftCard               class     # a class the plan gives members stays its own type
+ShiftCardView           component # a type of its own
+ShiftChanged            class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftChanged`, and its webhook name is made from it — and no migration line renames one
+ShiftCoverRequest       entity    # a type of its own
+ShiftCovered            class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftCovered`, and its webhook name is made from it — and no migration line renames one
+ShiftOutcome            class     # a class the plan gives members stays its own type
+ShiftPosition           entity    # a type of its own
+ShiftReminderDue        class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftReminderDue`, and its webhook name is made from it — and no migration line renames one
+ShiftResult             enum      # an enum keeps its name and place (it may type a stored field)
+ShiftSchedulingSetup    class     # its full name is a stored key — `Osysharp.ShiftScheduling.ShiftSchedulingSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+ShiftState              enum      # an enum keeps its name and place (it may type a stored field)
+ShiftUnassigned         class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftUnassigned`, and its webhook name is made from it — and no migration line renames one
+ShiftsPublished         class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.ShiftsPublished`, and its webhook name is made from it — and no migration line renames one
+TimeOffDecided          class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.TimeOffDecided`, and its webhook name is made from it — and no migration line renames one
+TimeOffLine             class     # a class the plan gives members stays its own type
+TimeOffRequest          entity    # a type of its own
+TimeOffRequested        class     # its full name is a stored key — every event raised keeps `Osysharp.ShiftScheduling.TimeOffRequested`, and its webhook name is made from it — and no migration line renames one
+TimeOffState            enum      # an enum keeps its name and place (it may type a stored field)
+Unavailability          entity    # a type of its own
+WorkerHours             class     # a class the plan gives members stays its own type
+WorksShifts             policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+Covered
+FireReminder
+Placed
+ReminderDueAt
+ReminderIsDue
+ReminderWait
+RotaZone
+WeekdayName
+WhyNotCover
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+
+## pins
+pin CoverLineOf -> CoverLine
+pin CoverWaiting -> CoverLine
+pin DaysText -> RotaWords
+pin EraseRotaDataOf -> RotaRecords
+pin FindRotaPeople -> RotaPerson
+pin HoursBetween -> WorkerHours
+pin HoursOf -> WorkerHours
+pin MyRotaView -> MyRota
+pin OpenShiftsFor -> Shift
+pin Refused -> ShiftOutcome
+pin RotaDayStart -> RotaClock
+pin RotaInstant -> RotaClock
+pin RotaLocal -> RotaClock
+pin RotaName -> RotaWords
+pin RotaToday -> RotaClock
+pin RotaWeekOf -> RotaClock
+pin RotaWeekOfDay -> RotaWeekView
+pin RotaZone -> RotaClock
+pin ShiftCardOf -> ShiftCard
+pin ShiftTimes -> Shift
+pin TimeOffAhead -> TimeOffLine
+pin TimeOffLineOf -> TimeOffLine
+pin TimeOffWaiting -> TimeOffLine
+pin WeekHoursOf -> WorkerHours
+pin WeekdayName -> Unavailability
+keep PlaceCard
+keep RotaDay
+internal CoverLineOf
+private Covered
+internal DaysText
+internal FireReminder
+internal FirstFreePlace
+internal HardRefusal
+internal OwnPlace
+private Placed
+internal Refused
+private ReminderDueAt
+internal ReminderIsDue
+internal ReminderWait
+internal Removed
+private RotaZone
+internal StopReminderOf
+internal TimeOffEnds
+internal TimeOffLineOf
+internal TimeOffStarts
+internal UnavailableDuring
+internal Warning
+private WeekdayName
+private WhyNotCover
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AcceptCover             request.AcceptCover                      request.Accept                           # yours
+AddShift                Shift.AddShift                           Shift.Plan                               # needs a name: a query verb of every entity (`Add`); yours
+AssignShift             ShiftAssignment.AssignShift              ShiftAssignment.Assign                   # yours
+CancelShift             shift.CancelShift                        shift.Cancel                             # needs a name: one word (candidate `Cancel`); yours
+ClaimShift              ShiftAssignment.ClaimShift               ShiftAssignment.Claim                    # yours
+CopyWeek                Shift.CopyWeek                           Shift.CopyWeek
+CoverAwaitingApproval   ShiftCoverRequest.CoverAwaitingApproval  ShiftCoverRequest.AwaitingApproval       # yours
+CoverLineOf             CoverLine.CoverLineOf                    CoverLine.OfRequest                      # needs a name: a lone preposition (`Of`); yours
+CoverOffersFor          ShiftCoverRequest.CoverOffersFor         ShiftCoverRequest.OffersFor              # yours
+CoverWaiting            CoverLine.CoverWaiting                   CoverLine.AwaitingApproval               # needs a name: one word (candidate `Waiting`); yours
+Covered                 request.Covered                          request.Covered
+CrewOf                  shift.CrewOf                             shift.Crew                               # yours
+DaysText                RotaWords.DaysText                       RotaWords.Days                           # yours
+DecideCover             request.DecideCover                      request.Decide                           # yours
+DecideTimeOff           request.DecideTimeOff                    request.Decide                           # yours
+DeleteDraftShift        shift.DeleteDraft                        shift.DeleteDraft
+DropShift               assignment.DropShift                     assignment.Drop                          # yours
+EraseRotaDataOf         RotaRecords.EraseRotaDataOf              RotaRecords.EraseOf                      # yours
+FindRotaPeople          RotaPerson.FindRotaPeople                RotaPerson.Find                          # yours
+FireReminder            a.FireReminder                           a.FireReminder
+FirstFreePlace          shift.FirstFreePlace                     shift.FirstFreePlace
+ForgetUnavailability    u.ForgetUnavailability                   u.Forget                                 # needs a name: one word (candidate `Forget`); yours
+HardRefusal             shift.HardRefusal                        shift.HardRefusal
+HoursBetween            WorkerHours.HoursBetween                 WorkerHours.ByPerson                     # needs a name: a lone preposition (`Between`); yours
+HoursOf                 WorkerHours.HoursOf                      WorkerHours.ForWorker                    # needs a name: a lone preposition (`Of`); yours
+MarkUnavailable         Unavailability.MarkUnavailable           Unavailability.Mark                      # yours
+MyRotaView              MyRota.MyRotaView                        MyRota.Read                              # needs a name: one word (candidate `View`); yours
+OpenPlaces              shift.OpenPlaces                         shift.OpenPlaces
+OpenShiftsFor           Shift.OpenFor                            Shift.OpenFor
+OwnPlace                a.OwnPlace                               a.RequireMayAskForCover                  # yours
+Placed                  a.Placed                                 a.Placed
+PublishShift            shift.PublishShift                       shift.Publish                            # needs a name: one word (candidate `Publish`); yours
+PublishShifts           Shift.PublishShifts                      Shift.PublishBetween                     # needs a name: taken by another member (`Publish`); yours
+RecordTimeOff           TimeOffRequest.RecordTimeOff             TimeOffRequest.Record                    # yours
+Refused                 ShiftOutcome.Refused                     ShiftOutcome.Refused
+ReminderDueAt           a.ReminderDueAt                          a.ReminderDueAt
+ReminderIsDue           a.ReminderIsDue                          a.ReminderIsDue
+ReminderWait            a.ReminderWait                           a.ReminderWait
+Removed                 shift.Removed                            shift.Removed
+RequestCover            ShiftCoverRequest.RequestCover           ShiftCoverRequest.AskForCover            # needs a name: one word (candidate `Cover`); yours
+RequestSwap             ShiftCoverRequest.RequestSwap            ShiftCoverRequest.OfferSwap              # needs a name: one word (candidate `Swap`); yours
+RequestTimeOff          TimeOffRequest.TimeOff                   TimeOffRequest.Submit                    # yours
+RotaDayStart            RotaClock.DayStart                       RotaClock.DayStart
+RotaInstant             RotaClock.RotaInstant                    RotaClock.Instant                        # needs a name: one word (candidate `Instant`); yours
+RotaLocal               RotaClock.RotaLocal                      RotaClock.Local                          # needs a name: one word (candidate `Local`); yours
+RotaName                RotaWords.RotaName                       RotaWords.Name                           # needs a name: one word (candidate `Name`); yours
+RotaToday               RotaClock.RotaToday                      RotaClock.Today                          # needs a name: one word (candidate `Today`); yours
+RotaWeekOf              RotaClock.WeekOf                         RotaClock.MondayOf                       # yours
+RotaWeekOfDay           RotaWeekView.OfDay                       RotaWeekView.Read                        # yours
+RotaZone                RotaClock.RotaZone                       RotaClock.WallZone                       # needs a name: one word (candidate `Zone`); yours
+ShiftCardOf             ShiftCard.ShiftCardOf                    ShiftCard.OfShift                        # needs a name: a lone preposition (`Of`); yours
+ShiftHours              s.ShiftHours                             s.Hours                                  # needs a name: one word (candidate `Hours`); yours
+ShiftTimes              s.ShiftTimes                             s.Times                                  # needs a name: one word (candidate `Times`); yours
+ShiftsOf                ShiftAssignment.ShiftsOf                 ShiftAssignment.HeldBy                   # yours
+StopReminderOf          ShiftAssignment.StopReminderOf           ShiftAssignment.StopReminder             # yours
+TimeOffAhead            TimeOffLine.TimeOffAhead                 TimeOffLine.Ahead                        # needs a name: one word (candidate `Ahead`); yours
+TimeOffEnds             r.TimeOffEnds                            r.Ends                                   # needs a name: one word (candidate `Ends`); yours
+TimeOffLineOf           TimeOffLine.TimeOffLineOf                TimeOffLine.OfRequest                    # needs a name: a lone preposition (`Of`); yours
+TimeOffStarts           r.TimeOffStarts                          r.Starts                                 # needs a name: one word (candidate `Starts`); yours
+TimeOffWaiting          TimeOffLine.TimeOffWaiting               TimeOffLine.AwaitingAnswer               # needs a name: the name of a field of its home (`Waiting`); yours
+Unassign                assignment.Unassign                      assignment.Unassign
+UnavailabilityText      u.UnavailabilityText                     u.InWords                                # needs a name: one word (candidate `Text`); yours
+UnavailableDuring       u.UnavailableDuring                      u.Overlaps                               # yours
+UpdateShift             shift.UpdateShift                        shift.Change                             # needs a name: a query verb of every entity (`Update`); yours
+Warning                 shift.Warning                            shift.Warning
+WeekHoursOf             WorkerHours.WeekHoursOf                  WorkerHours.InWeekOf                     # yours
+WeekdayName             Unavailability.WeekdayName               Unavailability.Weekdays                  # yours
+WhyNotCover             request.WhyNotCover                      request.WhyNotTakenBy                    # yours
+WhyNotOnShift           shift.WhyNotOn                           shift.WhyNotOn
+WithdrawCover           request.WithdrawCover                    request.Withdraw                         # yours
+WithdrawTimeOff         request.WithdrawTimeOff                  request.Withdraw                         # yours

@@ -8,16 +8,16 @@ using Osysharp.ShiftScheduling;
 [runas(Ada)]
 void cover_is_taken_by_a_colleague_and_the_lead_approves_it() {
   var mine = OnShift(Ada, "Opening");
-  var request = RequestCover(mine, "Sick child");
+  var request = ShiftCoverRequest.AskForCover(mine, "Sick child");
   runas(Bo) {
-    Assert.Equal(1, CoverOffersFor(Bo).Count);
-    var taken = AcceptCover(request);
+    Assert.Equal(1, ShiftCoverRequest.OffersFor(Bo).Count);
+    var taken = request.Accept();
     Assert.Equal(CoverState.Taken, taken.State);
   }
   Assert.Equal(Ada.Id, ShiftAssignment.Single(a => a.Id == mine.Id).Worker.Id);
   runas(Dana) {
-    Assert.Equal(1, CoverAwaitingApproval().Count);
-    DecideCover(request, true);
+    Assert.Equal(1, ShiftCoverRequest.AwaitingApproval().Count);
+    request.Decide(true);
     var now = ShiftAssignment.Single(a => a.Id == mine.Id);
     Assert.Equal(Bo.Id, now.Worker.Id);
     Assert.Equal(1, now.Slot);
@@ -30,22 +30,22 @@ void cover_is_taken_by_a_colleague_and_the_lead_approves_it() {
 [Test(Cafe)]
 [runas(Ada)]
 void cover_offered_to_one_colleague_is_theirs_alone_to_take() {
-  var request = RequestCover(OnShift(Ada, "Opening"), "", Cy);
+  var request = ShiftCoverRequest.AskForCover(OnShift(Ada, "Opening"), "", Cy);
   runas(Bo) {
-    Assert.Equal(0, CoverOffersFor(Bo).Count);
+    Assert.Equal(0, ShiftCoverRequest.OffersFor(Bo).Count);
     Assert.Equal(0, ShiftCoverRequest.Count());
   }
-  runas(Cy) { Assert.Equal(CoverState.Taken, AcceptCover(request).State); }
+  runas(Cy) { Assert.Equal(CoverState.Taken, request.Accept().State); }
 }
 
 [Test(Cafe)]
 [runas(Ada)]
 void a_colleague_who_may_not_work_the_shift_cannot_take_it() {
-  var request = RequestCover(OnShift(Ada, "Espresso"), "Appointment");
+  var request = ShiftCoverRequest.AskForCover(OnShift(Ada, "Espresso"), "Appointment");
   runas(Bo) {
-    Assert.Equal(0, CoverOffersFor(Bo).Count);
+    Assert.Equal(0, ShiftCoverRequest.OffersFor(Bo).Count);
     Assert.Equal("Espresso bar needs Espresso training: no record of the course.",
-                 Assert.Throws<ValidationException>(() => AcceptCover(request)).Message);
+                 Assert.Throws<ValidationException>(() => request.Accept()).Message);
   }
 }
 
@@ -54,9 +54,9 @@ void a_colleague_who_may_not_work_the_shift_cannot_take_it() {
 void a_swap_trades_two_places_once_approved() {
   var mine = OnShift(Ada, "Opening");
   var theirs = OnShift(Bo, "Closing");
-  var swap = RequestSwap(mine, theirs, "Swap mornings for evenings");
-  runas(Bo) { AcceptCover(swap); }
-  runas(Dana) { DecideCover(swap, true); }
+  var swap = ShiftCoverRequest.OfferSwap(mine, theirs, "Swap mornings for evenings");
+  runas(Bo) { swap.Accept(); }
+  runas(Dana) { swap.Decide(true); }
   Assert.Equal(Bo.Id, ShiftAssignment.Single(a => a.Id == mine.Id).Worker.Id);
   Assert.Equal(Ada.Id, ShiftAssignment.Single(a => a.Id == theirs.Id).Worker.Id);
 }
@@ -65,9 +65,9 @@ void a_swap_trades_two_places_once_approved() {
 [runas(Ada)]
 void a_declined_request_leaves_the_place_where_it_was() {
   var mine = OnShift(Ada, "Opening");
-  var request = RequestCover(mine);
-  runas(Cy) { AcceptCover(request); }
-  runas(Dana) { DecideCover(request, false, "Cy cannot open yet"); }
+  var request = ShiftCoverRequest.AskForCover(mine);
+  runas(Cy) { request.Accept(); }
+  runas(Dana) { request.Decide(false, "Cy cannot open yet"); }
   Assert.Equal(Ada.Id, ShiftAssignment.Single(a => a.Id == mine.Id).Worker.Id);
   Assert.Equal(CoverState.Declined, ShiftCoverRequest.Single(c => c.Id == request.Id).State);
 }
@@ -76,10 +76,10 @@ void a_declined_request_leaves_the_place_where_it_was() {
 [runas(Bo)]
 void only_the_person_on_a_shift_asks_for_its_cover() {
   var adas = OnShift(Ada, "Opening");
-  Assert.Throws<NotAuthorized>(() => RequestCover(adas));
-  var request = RequestCover(OnShift(Bo, "Closing"));
+  Assert.Throws<NotAuthorized>(() => ShiftCoverRequest.AskForCover(adas));
+  var request = ShiftCoverRequest.AskForCover(OnShift(Bo, "Closing"));
   Assert.Equal("You have already asked for cover for this shift.",
-               Assert.Throws<ValidationException>(() => RequestCover(ShiftAssignment.Single(a => a.Worker == Bo))).Message);
-  WithdrawCover(request);
+               Assert.Throws<ValidationException>(() => ShiftCoverRequest.AskForCover(ShiftAssignment.Single(a => a.Worker == Bo))).Message);
+  request.Withdraw();
   Assert.Equal(CoverState.Withdrawn, ShiftCoverRequest.Single(c => c.Id == request.Id).State);
 }

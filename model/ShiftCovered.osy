@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A place changed hands: `Request.TakenBy` is on the shift now (and, for a swap, `Request.From` on theirs).
+[Event("Shift covered")]
+public sealed class ShiftCovered { public ShiftCoverRequest Request; }

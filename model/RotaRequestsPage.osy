@@ -1,0 +1,14 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// Time off and cover waiting for an answer.
+[Route("/staff/rota/requests")] [Layout(WorkspaceFrame)] [Authorize(ManagesShifts)] [Render(CSR)] [Title("Rota requests")]
+public component RotaRequestsPage() {
+  render {
+    Stack(gap: 6, w: "100%", maxW: "1040px") {
+      PageHead("Requests", subtitle: "Time off and cover people have asked for, and who is away.");
+      RotaRequests();
+    }
+  }
+}

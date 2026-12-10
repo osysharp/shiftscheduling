@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A manager declined a taken request; the place stays where it was.
+[Event("Cover declined")]
+public sealed class CoverDeclined { public ShiftCoverRequest Request; }

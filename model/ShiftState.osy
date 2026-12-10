@@ -1,0 +1,11 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Where a shift is. ⚠ Appended, never inserted.
+public enum ShiftState {
+  /// Being planned: only those who run the rota see it, and nobody is reminded of it.
+  [Label("Draft")] Draft,
+  /// On the rota for everyone who works shifts.
+  [Label("Published")] Published,
+  /// Called off — kept, with whoever was on it.
+  [Label("Cancelled")] Cancelled,
+}

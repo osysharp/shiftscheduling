@@ -1,0 +1,70 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// Hours of the week somebody is never free — "Tuesdays all day", "Fridays from 15:00" — on the rota's clock.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity Unavailability {
+  [Required, Immutable] Principal Worker;
+  [Immutable] DayOfWeek Day;
+  /// From when, and until when, that day; `00:00`–`00:00` is the whole day.
+  [Immutable] TimeOnly From = new TimeOnly(0, 0);
+  [Immutable] TimeOnly Until = new TimeOnly(0, 0);
+  [MaxLength(200), Classification(Personal.Content)] string Note = "";
+
+  security {
+    allow read when ManagesShifts;
+    allow read when IsAuthenticated where Worker == user;
+    allow create, delete when IsAuthenticated where Worker == user;
+    allow create, delete when ManagesShifts;
+  }
+
+  /// Mark an hour of the week you are never free. Somebody who runs the rota may mark it for anybody.
+  [Server, Authorize(IsAuthenticated)]
+  public static Unavailability Mark(Principal worker, DayOfWeek day, TimeOnly from, TimeOnly until, string note = "") {
+    if (worker.Id != CurrentPrincipal().Id && !ManagesShifts) {
+      throw new NotAuthorized("Only the person themself, or whoever runs the rota, can say when they are free.");
+    }
+    if (!WorksShifts && !ManagesShifts) { throw new NotAuthorized("You are not on the rota."); }
+    var wholeDay = from == new TimeOnly(0, 0) && until == new TimeOnly(0, 0);
+    if (!wholeDay && until <= from) { throw new ValidationException("Say until when — after it starts — or mark the whole day."); }
+    var u = new Unavailability { Worker = worker, Day = day, From = from, Until = until, Note = note.Trim() };
+    UnitOfWork.Commit();
+    return u;
+  }
+
+  /// Take back an hour of the week marked as not free.
+  [Server, Authorize(IsAuthenticated)]
+  public void Forget() {
+    this.Delete();
+    UnitOfWork.Commit();
+  }
+
+  /// The day of the week as people read it.
+  private static string Weekdays(DayOfWeek d) {
+    return d == DayOfWeek.Monday ? "Mondays" : d == DayOfWeek.Tuesday ? "Tuesdays" : d == DayOfWeek.Wednesday ? "Wednesdays"
+      : d == DayOfWeek.Thursday ? "Thursdays" : d == DayOfWeek.Friday ? "Fridays" : d == DayOfWeek.Saturday ? "Saturdays" : "Sundays";
+  }
+
+  /// "Tuesdays all day", "Fridays 15:00–23:00".
+  public string InWords() {
+    var wholeDay = this.From == new TimeOnly(0, 0) && this.Until == new TimeOnly(0, 0);
+    return Weekdays(this.Day) + (wholeDay ? " all day" : " " + this.From.ToString("HH:mm") + "–" + this.Until.ToString("HH:mm"));
+  }
+
+  /// Does a weekly unavailability fall inside `starts`–`ends`? Walks each local day the shift touches.
+  internal bool Overlaps(DateTime starts, DateTime ends) {
+    var day = DateOnly.FromDateTime(RotaClock.Local(starts));
+    var last = DateOnly.FromDateTime(RotaClock.Local(ends));
+    while (day <= last) {
+      if (day.DayOfWeek == this.Day) {
+        var wholeDay = this.From == new TimeOnly(0, 0) && this.Until == new TimeOnly(0, 0);
+        var from = RotaClock.Instant(day, this.From);
+        var until = wholeDay ? RotaClock.DayStart(day.AddDays(1)) : RotaClock.Instant(day, this.Until);
+        if (from < ends && until > starts) { return true; }
+      }
+      day = day.AddDays(1);
+    }
+    return false;
+  }
+}

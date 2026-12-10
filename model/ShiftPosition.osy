@@ -1,0 +1,15 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A kind of work a shift is for — "Front desk", "Kitchen", "Night nurse". A shift need not have one.
+public entity ShiftPosition {
+  [Required, Unique("A position with this name already exists."), MaxLength(80)] string Name;
+  [MaxLength(300)] string Description = "";
+  /// Retired positions are kept — shifts point at them — and offered no more.
+  bool Active = true;
+  int SortOrder = 0;
+
+  security {
+    allow read when SeesShifts;
+    allow create, update when ManagesShifts;
+  }
+}

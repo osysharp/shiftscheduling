@@ -1,0 +1,24 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A request for cover, as a page lists it.
+public class CoverLine {
+  public Guid Id;
+  public ShiftCard Shift = new ShiftCard();
+  public string From = "";
+  public string TakenBy = "";
+  public string Reason = "";
+  public bool Swap;
+  public string SwapFor = "";
+
+  internal static CoverLine OfRequest(ShiftCoverRequest c) {
+    return new CoverLine {
+      Id = c.Id, Shift = ShiftCard.OfShift(c.Assignment.Shift), From = RotaWords.Name(c.From),
+      TakenBy = c.TakenBy == null ? "" : RotaWords.Name(c.TakenBy!), Reason = c.Reason, Swap = c.InExchangeFor != null,
+      SwapFor = c.InExchangeFor == null ? "" : c.InExchangeFor!.Shift.Title + " · " + RotaClock.Local(c.InExchangeFor!.Shift.StartsAt).ToString("ddd d MMM HH:mm"),
+    };
+  }
+
+  /// Cover taken and waiting for approval, as the requests page lists it.
+  [Server, Authorize(ManagesShifts)]
+  public static List<CoverLine> AwaitingApproval() { return ShiftCoverRequest.AwaitingApproval(100).Select(c => OfRequest(c)).ToList(); }
+}

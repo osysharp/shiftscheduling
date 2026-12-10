@@ -1,0 +1,30 @@
+// The rota's wall clock: shifts are moments kept in UTC, and a week, a day of time off and a weekly unavailability are
+// read on the clock of the rota's time zone (`ShiftSchedulingSetup.TimeZone`).
+namespace Osysharp.ShiftScheduling;
+
+/// The rota's wall clock — where a week starts, what a day covers, and the moment a wall-clock time on a day is.
+public static class RotaClock {
+  /// The rota's time zone (`ShiftSchedulingSetup.TimeZone`).
+  private static TimeZoneInfo WallZone() { return TimeZoneInfo.FindSystemTimeZoneById(App.Setting<ShiftSchedulingSetup>().TimeZone); }
+
+  /// A moment as the rota's wall clock reads it.
+  public static DateTime Local(DateTime instant) { return TimeZoneInfo.ConvertTimeFromUtc(instant, WallZone()); }
+
+  /// The moment the rota's wall clock reads `at` on `day`. A time the clocks skip in spring (02:30 on the night summer time
+  /// begins) never shows on the wall, so it is read as that time just after the jump — a shift written for it starts at
+  /// 03:30 rather than refusing to be saved.
+  public static DateTime Instant(DateOnly day, TimeOnly at) {
+    var wall = day.ToDateTime(at);
+    if (WallZone().IsInvalidTime(wall)) { wall = wall.AddHours(1); }
+    return TimeZoneInfo.ConvertTimeToUtc(wall, WallZone());
+  }
+
+  /// The moment a day starts on the rota's clock.
+  public static DateTime DayStart(DateOnly day) { return Instant(day, new TimeOnly(0, 0)); }
+
+  /// The Monday of the week `day` falls in.
+  public static DateOnly MondayOf(DateOnly day) { return day.AddDays(-(((int)day.DayOfWeek + 6) % 7)); }
+
+  /// Today on the rota's clock.
+  public static DateOnly Today() { return DateOnly.FromDateTime(Local(DateTime.UtcNow)); }
+}

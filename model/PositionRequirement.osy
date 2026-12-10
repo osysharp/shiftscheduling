@@ -1,0 +1,15 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Something a person must meet to work a position: a key the app's `IShiftRequirements` answers ("food-hygiene").
+[Unique(Position, Key, "The position already requires that.")]
+public entity PositionRequirement {
+  [Required, Immutable] ShiftPosition Position;
+  [Required, Immutable, MaxLength(80)] string Key;
+  /// What people read ("Food hygiene certificate"); the key when empty.
+  [MaxLength(120)] string Label = "";
+
+  security {
+    allow read when SeesShifts;
+    allow create, update, delete when ManagesShifts;
+  }
+}

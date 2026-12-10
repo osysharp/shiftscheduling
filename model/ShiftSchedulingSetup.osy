@@ -1,0 +1,24 @@
+namespace Osysharp.ShiftScheduling;
+
+/// How the app runs its rota — `app.ShiftScheduling = new ShiftSchedulingSetup { … }`. Every member has a working default.
+[AppSetting("ShiftScheduling")]
+public class ShiftSchedulingSetup {
+  /// The rota's wall clock, an IANA id ("Europe/London"): where a week starts, what a day of time off covers, and when a
+  /// weekly unavailability applies. Shifts themselves are moments, kept in UTC.
+  public string TimeZone = "UTC";
+  /// How long before a shift starts the person on it is reminded (`ShiftReminderDue`). Zero: no reminders.
+  public TimeSpan ReminderLead = TimeSpan.FromHours(24);
+  /// Whether people who work shifts may claim an open place on a published shift themselves.
+  public bool WorkersClaimOpenShifts = true;
+  /// Whether a worker may give up a place themselves — no later than `DropCutoff` before it starts. Otherwise they ask
+  /// for cover, and somebody takes it.
+  public bool WorkersMayDrop = false;
+  public TimeSpan DropCutoff = TimeSpan.FromHours(48);
+  /// Whether cover and swaps wait for a manager's approval once somebody takes them.
+  public bool CoverNeedsApproval = true;
+  /// Whether a worker may ask for time off — at least `TimeOffNoticeDays` ahead.
+  public bool WorkersRequestTimeOff = true;
+  public int TimeOffNoticeDays = 0;
+  /// The most hours a person may be put on in one week (from Monday); 0: no cap. A manager may go past it knowingly.
+  public decimal MaxHoursPerWeek = 0m;
+}

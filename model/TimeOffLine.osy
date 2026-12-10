@@ -1,0 +1,35 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A request for time off, as a page lists it.
+public class TimeOffLine {
+  public Guid Id;
+  public string Worker = "";
+  public string Days = "";
+  public string Reason = "";
+  public string State = "";
+  public bool Waiting;
+  public bool CanWithdraw;
+
+  internal static TimeOffLine OfRequest(TimeOffRequest r) {
+    return new TimeOffLine {
+      Id = r.Id, Worker = RotaWords.Name(r.Worker), Days = RotaWords.Days(r.From, r.To), Reason = r.Reason, State = r.State.Label,
+      Waiting = r.State == TimeOffState.Pending,
+      CanWithdraw = r.State == TimeOffState.Pending || (r.State == TimeOffState.Approved && r.From > RotaClock.Today()),
+    };
+  }
+
+  /// Time off waiting for an answer, soonest first.
+  [Server, Authorize(ManagesShifts)]
+  public static List<TimeOffLine> AwaitingAnswer() {
+    return TimeOffRequest.Include(r => r.Worker).Where(r => r.State == TimeOffState.Pending).OrderBy(r => r.From).Take(100).ToList()
+      .Select(r => OfRequest(r)).ToList();
+  }
+
+  /// Time off approved from today on, soonest first — who is away.
+  [Server, Authorize(ManagesShifts)]
+  public static List<TimeOffLine> Ahead() {
+    var today = RotaClock.Today();
+    return TimeOffRequest.Include(r => r.Worker).Where(r => r.State == TimeOffState.Approved && r.To >= today).OrderBy(r => r.From).Take(100).ToList()
+      .Select(r => OfRequest(r)).ToList();
+  }
+}

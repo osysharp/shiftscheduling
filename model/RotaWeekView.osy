@@ -1,0 +1,37 @@
+namespace Osysharp.ShiftScheduling;
+
+/// The manager's week.
+public class RotaWeekView {
+  public DateOnly Monday;
+  public string Title = "";
+  public int Drafts;
+  public int OpenPlaces;
+  public decimal Hours;
+  public List<RotaDay> Days = [];
+  public List<WorkerHours> People = [];
+
+  /// The week starting on the Monday of `day` (this week when null): each day's shifts, the drafts and open places, and
+  /// everybody's hours.
+  [Server, Authorize(ManagesShifts)]
+  public static RotaWeekView Read(DateOnly? day = null) {
+    var monday = RotaClock.MondayOf(day ?? RotaClock.Today());
+    var from = RotaClock.DayStart(monday);
+    var to = RotaClock.DayStart(monday.AddDays(7));
+    var shifts = Shift.Include(s => s.Position).Where(s => s.StartsAt >= from && s.StartsAt < to).OrderBy(s => s.StartsAt).Take(500).ToList();
+    var view = new RotaWeekView { Monday = monday, Title = "Week of " + monday.ToString("d MMMM yyyy") };
+    for (var i = 0; i < 7; i++) {
+      var d = monday.AddDays(i);
+      view.Days.Add(new RotaDay { Day = d, Label = d.ToString("ddd d MMM") });
+    }
+    foreach (var s in shifts) {
+      var card = ShiftCard.OfShift(s);
+      var slot = view.Days.FirstOrDefault(x => x.Day == card.Day);
+      if (slot != null) { slot.Shifts.Add(card); }
+      if (card.Draft) { view.Drafts = view.Drafts + 1; }
+      if (!card.Cancelled) { view.OpenPlaces = view.OpenPlaces + Math.Max(0, card.Needed - card.Filled); }
+    }
+    view.People = WorkerHours.ByPerson(from, to);
+    foreach (var p in view.People) { view.Hours = view.Hours + p.Hours; }
+    return view;
+  }
+}

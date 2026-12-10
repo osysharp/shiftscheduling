@@ -1,0 +1,89 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// Positions, and what working one requires. In a test: `Ui.Click("Add a position"); Ui.Fill("Name", "Kitchen")`.
+[Composable]
+[Authorize(ManagesShifts)]
+public component RotaPositions() {
+  List<ShiftPosition> positions = [];
+  List<PositionRequirement> requirements = [];
+  bool editing = false;
+  Guid editingId = Guid.Empty;
+  string name = "";
+  string description = "";
+  bool active = true;
+  string requirementKey = "";
+  string requirementLabel = "";
+  string done = "";
+  string problem = "";
+
+  on mount { Load(); }
+  action Load() {
+    positions = ShiftPosition.OrderBy(p => p.SortOrder).ThenBy(p => p.Name).Take(100).ToList();
+    requirements = PositionRequirement.Include(r => r.Position).OrderBy(r => r.Key).Take(500).ToList();
+  }
+  action StartNew() { editingId = Guid.Empty; name = ""; description = ""; active = true; requirementKey = ""; requirementLabel = ""; problem = ""; editing = true; }
+  action Edit(ShiftPosition p) { editingId = p.Id; name = p.Name; description = p.Description; active = p.Active; requirementKey = ""; requirementLabel = ""; problem = ""; editing = true; }
+  action Stop() { editing = false; }
+  action Save() {
+    problem = "";
+    try {
+      var p = editingId == Guid.Empty ? new ShiftPosition { Name = name.Trim(), SortOrder = positions.Count + 1 } : ShiftPosition.Single(x => x.Id == editingId);
+      p.Name = name.Trim(); p.Description = description.Trim(); p.Active = active;
+      if (requirementKey.Trim() != "") { new PositionRequirement { Position = p, Key = requirementKey.Trim(), Label = requirementLabel.Trim() }; }
+      UnitOfWork.Commit();
+      done = $"{p.Name} is saved."; editing = false;
+      Load();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Drop(PositionRequirement r) {
+    problem = "";
+    try { r.Delete(); UnitOfWork.Commit(); Load(); } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 4) {
+      Row(gap: 2, justify: Justify.End) { Button("Add a position", onPress: StartNew, tone: Tone.Primary, size: Size.Sm); }
+      if (done != "") { Alert(done, tone: Tone.Success); }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+            role: (positions.Count == 0) ? UiRole.Group : UiRole.List, label: "Positions") {
+        if (positions.Count == 0) { Box(p: 5) { EmptyState("No positions yet", body: "A shift can be for anyone; add a position when some work needs particular people."); } }
+        foreach (var p in positions) {
+          Stack(gap: 1, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: p.Name) {
+            Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+              Stack(gap: 0, grow: 1, minW: "0") {
+                Text(p.Name, fontWeight: FontWeight.Medium, color: p.Active ? Colors.OnSurface : Colors.TextMuted);
+                if (p.Description != "") { Text(p.Description, fontSize: FontSize.Caption, color: Colors.TextMuted); }
+              }
+              if (!p.Active) { Badge("Retired", tone: Tone.Ghost); }
+              Button("Edit", onPress: () => Edit(p), size: Size.Sm, tone: Tone.Ghost);
+            }
+            Row(gap: 2, wrap: Wrapping.Wrap) {
+              foreach (var r in requirements.Where(r => r.Position.Id == p.Id).ToList()) {
+                FilterChip("Needs " + (r.Label != "" ? r.Label : r.Key), removeLabel: "Remove " + (r.Label != "" ? r.Label : r.Key), onRemove: () => Drop(r));
+              }
+            }
+          }
+        }
+      }
+    }
+    if (editing) {
+      Dialog(editingId == Guid.Empty ? "Add a position" : "Change " + name, onDismiss: Stop, subtitle: "Shifts already made keep their position.") {
+        Field("Name", value: name, placeholder: "Front desk");
+        TextAreaField("What it is", value: description, rows: 2);
+        Checkbox("Offered for new shifts", value: active);
+        Row(gap: 3, wrap: Wrapping.Wrap) {
+          Box(w: "200px") { Field("Requires (key)", value: requirementKey, placeholder: "first-aid", hint: "Answered by the app"); }
+          Box(w: "240px") { Field("Requirement, as people read it", value: requirementLabel, placeholder: "First aid certificate"); }
+        }
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: Stop, tone: Tone.Ghost);
+          Button("Save", onPress: Save, tone: Tone.Primary);
+        }
+      }
+    }
+  }
+}

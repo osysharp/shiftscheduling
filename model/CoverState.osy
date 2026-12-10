@@ -1,0 +1,13 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Where a request for cover stands. ⚠ Appended, never inserted.
+public enum CoverState {
+  /// Waiting for somebody to take it.
+  [Label("Open")] Open,
+  /// Taken, waiting for a manager's approval.
+  [Label("Waiting for approval")] Taken,
+  /// The place changed hands.
+  [Label("Covered")] Covered,
+  [Label("Declined")] Declined,
+  [Label("Withdrawn")] Withdrawn,
+}

@@ -1,0 +1,19 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// Somebody a manager may put on a shift.
+public class RotaPerson {
+  public Guid Id;
+  public string Name = "";
+  public string Email = "";
+
+  /// People whose name or address holds `search` — for a manager to put on a shift (at most 20).
+  [Server, Authorize(ManagesShifts)]
+  public static List<RotaPerson> Find(string search) {
+    var q = search.Trim();
+    if (q.Length < 2) { return []; }
+    return Principal.Where(p => p.DisplayName.Contains(q) || p.Email.Contains(q)).OrderBy(p => p.DisplayName).Take(20).ToList()
+      .Select(p => new RotaPerson { Id = p.Id, Name = RotaWords.Name(p), Email = p.Email }).ToList();
+  }
+}

@@ -1,0 +1,14 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+
+/// Somebody came off a shift — taken off, or gave the place up. The place is gone by the time this is heard, so it
+/// carries what it was: the shift, who, and which place.
+[Event("Taken off a shift")]
+public sealed class ShiftUnassigned {
+  public Shift Shift;
+  public Principal Worker;
+  public int Slot;
+  public Principal? By;
+}

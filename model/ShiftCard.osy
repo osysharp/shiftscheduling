@@ -1,0 +1,34 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A shift as a page shows it.
+public class ShiftCard {
+  public Guid Id;
+  public string Title = "";
+  public string Position = "";
+  /// "Mon 12 Oct · 09:00–17:00", on the rota's clock.
+  public string When = "";
+  public string Times = "";
+  public DateOnly Day;
+  public string Location = "";
+  public string Note = "";
+  public int Needed;
+  public int Filled;
+  public decimal Hours;
+  public bool Draft;
+  public bool Cancelled;
+  public bool Started;
+  public List<string> Crew = [];
+
+  /// A shift as the pages show it.
+  public static ShiftCard OfShift(Shift s) {
+    var crew = s.Crew();
+    var local = RotaClock.Local(s.StartsAt);
+    return new ShiftCard {
+      Id = s.Id, Title = s.Title, Position = s.Position == null ? "" : s.Position.Name,
+      When = local.ToString("ddd d MMM") + " · " + s.Times(), Times = s.Times(), Day = DateOnly.FromDateTime(local),
+      Location = s.Location, Note = s.Note, Needed = s.Needed, Filled = crew.Count, Hours = s.Hours(),
+      Draft = s.State == ShiftState.Draft, Cancelled = s.State == ShiftState.Cancelled, Started = s.StartsAt <= DateTime.UtcNow,
+      Crew = crew.Select(a => RotaWords.Name(a.Worker)).ToList(),
+    };
+  }
+}

@@ -1,0 +1,27 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// One shift as a card — when, what, where, how full — with the actions passed in.
+[Composable, Part]
+public component ShiftCardView(ShiftCard s, string note = "") {
+  render {
+    Stack(gap: 2, p: 4, bg: Colors.Surface, borderW: 1, border: s.Draft ? Colors.Border : Colors.Border, rounded: Radius.Lg,
+          role: UiRole.ListItem, label: s.Title + " " + s.When, opacity: s.Cancelled ? 0.6 : 1) {
+      Row(gap: 3, align: Align.Start, wrap: Wrapping.Wrap) {
+        Stack(gap: 0, grow: 1, minW: "0") {
+          Text(s.Title, fontWeight: FontWeight.Semibold);
+          Text(s.When + (s.Position != "" ? " · " + s.Position : "") + (s.Location != "" ? " · " + s.Location : ""),
+               fontSize: FontSize.Caption, color: Colors.TextMuted);
+        }
+        if (s.Cancelled) { Badge("Cancelled", tone: Tone.Danger); }
+        else if (s.Draft) { Badge("Draft", tone: Tone.Ghost); }
+        else if (s.Filled >= s.Needed) { Badge($"{s.Filled} of {s.Needed}", tone: Tone.Success); }
+        else { Badge($"{s.Filled} of {s.Needed}", tone: Tone.Warning); }
+      }
+      if (s.Crew.Count > 0) { Text(string.Join(", ", s.Crew), fontSize: FontSize.Caption, color: Colors.TextSecondary); }
+      if (note != "") { Text(note, fontSize: FontSize.Caption, color: Colors.Primary); }
+      Row(gap: 2, wrap: Wrapping.Wrap) { Slot; }
+    }
+  }
+}

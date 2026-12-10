@@ -1,0 +1,85 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Ui;
+
+/// Time off and cover waiting for an answer, and who is away. In a test: `Ui.Click("Approve", within: "Ada Moreno")`.
+[Composable]
+[Authorize(ManagesShifts)]
+public component RotaRequests() {
+  List<TimeOffLine> waiting = [];
+  List<TimeOffLine> away = [];
+  List<CoverLine> cover = [];
+  string done = "";
+  string problem = "";
+
+  on mount { Load(); }
+  action Load() { waiting = TimeOffLine.AwaitingAnswer(); away = TimeOffLine.Ahead(); cover = CoverLine.AwaitingApproval(); }
+  action DecideOff(TimeOffLine l, bool approve) {
+    done = ""; problem = "";
+    try {
+      var clashes = TimeOffRequest.Single(r => r.Id == l.Id).Decide(approve);
+      done = !approve ? $"{l.Worker}'s request is declined."
+           : clashes.Count == 0 ? $"{l.Worker} is off {l.Days}."
+           : $"{l.Worker} is off {l.Days} — and on {clashes.Count} shift{(clashes.Count == 1 ? "" : "s")} then: " + string.Join(", ", clashes.Select(a => a.Shift.Title)) + ". Find cover.";
+      Load();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action DecideSwap(CoverLine c, bool approve) {
+    done = ""; problem = "";
+    try {
+      ShiftCoverRequest.Single(x => x.Id == c.Id).Decide(approve);
+      done = approve ? $"{c.TakenBy} is on {c.Shift.Title}." : $"{c.From} stays on {c.Shift.Title}.";
+      Load();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 6) {
+      if (done != "") { Alert(done, tone: Tone.Success); }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Stack(gap: 2) {
+        SectionLabel("Time off waiting");
+        Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+              role: (waiting.Count == 0) ? UiRole.Group : UiRole.List, label: "Time off waiting") {
+          if (waiting.Count == 0) { Box(p: 4) { EmptyState("Nothing waiting", body: "Requests for time off appear here."); } }
+          foreach (var l in waiting) {
+            Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: l.Worker) {
+              Stack(gap: 0, grow: 1, minW: "0") {
+                Text(l.Worker + " · " + l.Days, fontWeight: FontWeight.Medium);
+                if (l.Reason != "") { Text(l.Reason, fontSize: FontSize.Caption, color: Colors.TextMuted); }
+              }
+              Button("Decline", onPress: () => DecideOff(l, false), size: Size.Sm, tone: Tone.Ghost);
+              Button("Approve", onPress: () => DecideOff(l, true), size: Size.Sm, tone: Tone.Primary);
+            }
+          }
+        }
+      }
+      Stack(gap: 2) {
+        SectionLabel("Cover waiting for approval");
+        Stack(gap: 3, role: (cover.Count == 0) ? UiRole.Group : UiRole.List, label: "Cover waiting for approval") {
+          if (cover.Count == 0) { EmptyState("Nothing waiting", body: "When somebody takes a shift that was offered, it waits here for you."); }
+          foreach (var c in cover) {
+            ShiftCardView(c.Shift, note: c.Swap ? c.From + " and " + c.TakenBy + " swap — " + c.TakenBy + " gives " + c.SwapFor
+                                             : c.TakenBy + " takes it from " + c.From + (c.Reason != "" ? " (" + c.Reason + ")" : "")) {
+              Button("Decline", onPress: () => DecideSwap(c, false), size: Size.Sm, tone: Tone.Ghost);
+              Button("Approve", onPress: () => DecideSwap(c, true), size: Size.Sm, tone: Tone.Primary);
+            }
+          }
+        }
+      }
+      Stack(gap: 2) {
+        SectionLabel("Away");
+        Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+              role: (away.Count == 0) ? UiRole.Group : UiRole.List, label: "Away") {
+          if (away.Count == 0) { Box(p: 4) { Text("Nobody is away.", color: Colors.TextMuted); } }
+          foreach (var l in away) {
+            Row(gap: 3, align: Align.Center, px: 4, py: 2, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: l.Worker) {
+              Text(l.Worker, grow: 1, fontWeight: FontWeight.Medium);
+              Text(l.Days, color: Colors.TextMuted);
+            }
+          }
+        }
+      }
+    }
+  }
+}

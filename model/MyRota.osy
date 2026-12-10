@@ -1,0 +1,46 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// The signed-in person's rota.
+public class MyRota {
+  public decimal WeekHours;
+  public string Next = "";
+  public List<PlaceCard> Places = [];
+  public List<ShiftCard> Open = [];
+  public List<CoverLine> Offers = [];
+  public List<TimeOffLine> TimeOff = [];
+  public List<Unavailability> NotFree = [];
+
+  /// The signed-in person's rota: their shifts, the open ones and the cover they could take, their time off. One round
+  /// trip: it is read on the server.
+  [Server, Authorize(SeesShifts)]
+  public static MyRota Read() {
+    var me = CurrentPrincipal();
+    var view = new MyRota();
+    if (me == null) { return view; }
+    var setup = App.Setting<ShiftSchedulingSetup>();
+    var now = DateTime.UtcNow;
+    view.WeekHours = WorkerHours.InWeekOf(me!, RotaClock.Today());
+    foreach (var a in ShiftAssignment.HeldBy(me!, 30).Where(a => a.Shift.EndsAt > now && a.Shift.State != ShiftState.Cancelled).ToList()) {
+      var aid = a.Id;
+      var cover = ShiftCoverRequest.Where(c => c.Assignment.Id == aid && (c.State == CoverState.Open || c.State == CoverState.Taken)).FirstOrDefault();
+      view.Places.Add(new PlaceCard {
+        Id = a.Id, Shift = ShiftCard.OfShift(a.Shift),
+        Cover = cover == null ? "" : cover.State == CoverState.Taken ? RotaWords.Name(cover.TakenBy!) + " is taking it — waiting for approval"
+              : cover.OfferedTo != null ? (cover.InExchangeFor != null ? "Swap offered to " : "Offered to ") + RotaWords.Name(cover.OfferedTo!)
+              : "Asking for cover",
+        CoverId = cover == null ? Guid.Empty : cover.Id,
+        CanDrop = setup.WorkersMayDrop && a.Shift.StartsAt - now >= setup.DropCutoff,
+      });
+    }
+    if (view.Places.Count > 0) { view.Next = view.Places[0].Shift.Day.ToString("ddd d MMM") + " " + view.Places[0].Shift.Times.Substring(0, 5); }
+    if (setup.WorkersClaimOpenShifts && WorksShifts) { view.Open = Shift.OpenFor(me!, 12).Select(s => ShiftCard.OfShift(s)).ToList(); }
+    if (WorksShifts) { view.Offers = ShiftCoverRequest.OffersFor(me!, 12).Select(c => CoverLine.OfRequest(c)).ToList(); }
+    var recent = RotaClock.Today().AddDays(-30);
+    view.TimeOff = TimeOffRequest.Where(r => r.Worker == me && r.To >= recent)
+                                 .OrderByDescending(r => r.From).Take(20).ToList().Select(r => TimeOffLine.OfRequest(r)).ToList();
+    view.NotFree = Unavailability.Where(u => u.Worker == me).Take(30).ToList();
+    return view;
+  }
+}

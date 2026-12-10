@@ -36,7 +36,7 @@
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.ShiftScheduling@0;
+use Osysharp.ShiftScheduling@1;
 ```
 
 ```osy
@@ -59,10 +59,12 @@ public class NoDoubleCloses : IShiftRule {
 [On] void Published(ShiftsPublished e) { /* tell each of e.Workers their week is out */ }
 ```
 
-From code: `AddShift`, `UpdateShift`, `PublishShifts(from, to)`, `CancelShift`, `CopyWeek`, `AssignShift(shift, worker)`,
-`ClaimShift(shift)`, `WhyNotOnShift(shift, worker)`, `Unassign`, `DropShift`, `RequestCover`, `RequestSwap`,
-`AcceptCover`, `DecideCover`, `RequestTimeOff`, `DecideTimeOff`, `MarkUnavailable`, `HoursBetween(from, to)`,
-`ShiftsOf(worker)`, `OpenShiftsFor(worker)`. Events: `ShiftsPublished`, `ShiftAssigned`, `ShiftUnassigned`,
+From code: `Shift.Plan`, `shift.Change(…)`, `Shift.PublishBetween(from, to)`, `shift.Cancel(…)`, `Shift.CopyWeek`, `ShiftAssignment.Assign(shift, worker)`,
+`ShiftAssignment.Claim(shift)`, `shift.WhyNotOn(worker)`, `place.Unassign()`, `place.Drop()`, `ShiftCoverRequest.AskForCover`, `ShiftCoverRequest.OfferSwap`,
+`request.Accept()` and `request.Decide(…)` on a cover request, `TimeOffRequest.Submit` and `request.Decide(…)` on a time-off
+request, `Unavailability.Mark`, `WorkerHours.ByPerson(from, to)`, `ShiftAssignment.HeldBy(worker)`, `Shift.OpenFor(worker)`.
+A shift's times are moments in UTC; `RotaClock.Instant(day, at)` gives the moment the rota's wall clock reads `at` on `day`,
+and `RotaClock.MondayOf(RotaClock.Today())` the week it is now. Events: `ShiftsPublished`, `ShiftAssigned`, `ShiftUnassigned`,
 `ShiftChanged`, `ShiftCancelled`, `ShiftReminderDue`, `CoverRequested`, `CoverTaken`, `ShiftCovered`, `CoverDeclined`,
 `TimeOffRequested`, `TimeOffDecided`. Give staff their roles with Osysharp.UserManagement.
 
@@ -106,17 +108,17 @@ using Osysharp.ShiftScheduling;
 [Test(Cafe)]
 [runas(Bo)]
 void a_barista_claims_an_open_place_and_gets_the_lowest_free_one() {
-  var first = ClaimShift(ShiftNamed("Opening"));
+  var first = ShiftAssignment.Claim(ShiftNamed("Opening"));
   Assert.True(first.IsAssigned);
   Assert.Equal("You are on Opening.", first.Message);
   Assert.Equal(1, first.Assignment!.Slot);
-  runas(Ada) { Assert.Equal(2, ClaimShift(ShiftNamed("Opening")).Assignment!.Slot); }
+  runas(Ada) { Assert.Equal(2, ShiftAssignment.Claim(ShiftNamed("Opening")).Assignment!.Slot); }
   runas(Cy) {
-    var full = ClaimShift(ShiftNamed("Opening"));
+    var full = ShiftAssignment.Claim(ShiftNamed("Opening"));
     Assert.Equal(ShiftResult.Refused, full.Result);
     Assert.Equal("This shift is full.", full.Message);
   }
-  Assert.Equal(0, OpenPlaces(ShiftNamed("Opening")));
+  Assert.Equal(0, ShiftNamed("Opening").OpenPlaces());
 }
 ```
 
@@ -131,16 +133,16 @@ using Osysharp.ShiftScheduling;
 [runas(Ada)]
 void cover_is_taken_by_a_colleague_and_the_lead_approves_it() {
   var mine = OnShift(Ada, "Opening");
-  var request = RequestCover(mine, "Sick child");
+  var request = ShiftCoverRequest.AskForCover(mine, "Sick child");
   runas(Bo) {
-    Assert.Equal(1, CoverOffersFor(Bo).Count);
-    var taken = AcceptCover(request);
+    Assert.Equal(1, ShiftCoverRequest.OffersFor(Bo).Count);
+    var taken = request.Accept();
     Assert.Equal(CoverState.Taken, taken.State);
   }
   Assert.Equal(Ada.Id, ShiftAssignment.Single(a => a.Id == mine.Id).Worker.Id);
   runas(Dana) {
-    Assert.Equal(1, CoverAwaitingApproval().Count);
-    DecideCover(request, true);
+    Assert.Equal(1, ShiftCoverRequest.AwaitingApproval().Count);
+    request.Decide(true);
     var now = ShiftAssignment.Single(a => a.Id == mine.Id);
     Assert.Equal(Bo.Id, now.Worker.Id);
     Assert.Equal(1, now.Slot);
@@ -166,10 +168,10 @@ void a_draft_week_is_invisible_to_baristas_until_it_is_published() {
   OnShift(Bo, "Weekend brunch");
   runas(Ada) {
     Assert.Equal(0, Shift.Count(s => s.Title == "Weekend brunch"));
-    Assert.Equal(0, ShiftsOf(Ada).Count);
+    Assert.Equal(0, ShiftAssignment.HeldBy(Ada).Count);
   }
-  Assert.Equal(1, PublishShifts(At(0, 0), At(7, 0)));
-  runas(Ada) { Assert.Equal(1, ShiftsOf(Ada).Count); }
+  Assert.Equal(1, Shift.PublishBetween(At(0, 0), At(7, 0)));
+  runas(Ada) { Assert.Equal(1, ShiftAssignment.HeldBy(Ada).Count); }
   Background.Settle();
   Assert.Equal(1, Heard.Count(h => h.Event == "published" && h.Detail == "1:2"));
 }

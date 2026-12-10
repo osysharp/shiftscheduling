@@ -1,0 +1,11 @@
+namespace Osysharp.ShiftScheduling;
+
+/// What asking for a place came to: the result, a sentence a person can be shown, and the place when assigned.
+public class ShiftOutcome {
+  public ShiftResult Result;
+  public string Message = "";
+  public ShiftAssignment? Assignment;
+  public bool IsAssigned => Result == ShiftResult.Assigned;
+
+  internal static ShiftOutcome Refused(string why) { return new ShiftOutcome { Result = ShiftResult.Refused, Message = why }; }
+}

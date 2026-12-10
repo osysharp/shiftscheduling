@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A request for time off was approved or declined — `Request.State` says which.
+[Event("Time off decided")]
+public sealed class TimeOffDecided { public TimeOffRequest Request; }

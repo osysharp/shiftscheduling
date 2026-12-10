@@ -1,0 +1,8 @@
+namespace Osysharp.ShiftScheduling;
+
+/// One day of the manager's week.
+public class RotaDay {
+  public DateOnly Day;
+  public string Label = "";
+  public List<ShiftCard> Shifts = [];
+}

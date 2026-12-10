@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Somebody asked for cover or offered a swap — `OfferedTo` names whom, or nobody for anybody.
+[Event("Cover requested")]
+public sealed class CoverRequested { public ShiftCoverRequest Request; }

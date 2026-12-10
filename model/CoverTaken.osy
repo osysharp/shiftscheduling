@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Somebody took a request, and it waits for a manager's approval.
+[Event("Cover taken")]
+public sealed class CoverTaken { public ShiftCoverRequest Request; }

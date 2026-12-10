@@ -1,0 +1,11 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A place a person holds, as their page shows it.
+public class PlaceCard {
+  public Guid Id;
+  public ShiftCard Shift = new ShiftCard();
+  /// A request for cover on it that is still open or waiting, in words — "" when none.
+  public string Cover = "";
+  public Guid CoverId;
+  public bool CanDrop;
+}

@@ -1,0 +1,10 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// The app's own say over who may take a shift, beyond what the kit checks. Implementations are FOUND — nothing wires
+/// them: `public class BarNeedsAge : IShiftRule { public string? Refusal(Shift shift, Principal worker) { … } }`.
+public interface IShiftRule {
+  /// Why `worker` may not take `shift` — or null when this rule has no objection.
+  string? Refusal(Shift shift, Principal worker);
+}

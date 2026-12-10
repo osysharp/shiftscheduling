@@ -1,0 +1,4 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Where the reminder of a place stands — `ShiftReminder` owns it.
+public enum ReminderState { Waiting, Sent, Stopped }

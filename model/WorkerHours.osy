@@ -1,0 +1,48 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// One person's hours over a period.
+public class WorkerHours {
+  public Guid Worker;
+  public string Name = "";
+  public int Shifts;
+  public decimal Hours;
+
+  /// Hours `worker` is on in the rota week (Monday on the rota's clock) holding `day`, leaving out `except`.
+  public static decimal InWeekOf(Principal worker, DateOnly day, Shift? except = null) {
+    var monday = RotaClock.MondayOf(day);
+    var from = RotaClock.DayStart(monday);
+    var to = RotaClock.DayStart(monday.AddDays(7));
+    var exceptId = except == null ? Guid.Empty : except.Id;
+    var shifts = ShiftAssignment.Where(a => a.Worker == worker && a.Shift.State != ShiftState.Cancelled
+                                            && a.Shift.StartsAt >= from && a.Shift.StartsAt < to && a.Shift.Id != exceptId)
+                                .Select(a => a.Shift).Take(200).ToList();
+    var total = 0m;
+    foreach (var s in shifts) { total = total + s.Hours(); }
+    return total;
+  }
+
+  /// Each person's shifts and hours that start in `from`–`to` (cancelled ones left out), most hours first — for payroll,
+  /// fairness, and the hours cap. Read as the caller: a manager sees every place, drafts too; a worker what the published
+  /// rota shows.
+  [SuppressWarning("cost-unbounded-read")]   // a period's places: an hours report is every one of them
+  public static List<WorkerHours> ByPerson(DateTime from, DateTime to) {
+    var rows = ShiftAssignment.Include(a => a.Shift).Include(a => a.Worker)
+      .Where(a => a.Shift.State != ShiftState.Cancelled && a.Shift.StartsAt >= from && a.Shift.StartsAt < to).ToList();
+    List<WorkerHours> result = [];
+    foreach (var a in rows) {
+      var line = result.FirstOrDefault(h => h.Worker == a.Worker.Id);
+      if (line == null) { line = new WorkerHours { Worker = a.Worker.Id, Name = RotaWords.Name(a.Worker) }; result.Add(line); }
+      line.Shifts = line.Shifts + 1;
+      line.Hours = line.Hours + a.Shift.Hours();
+    }
+    return result.OrderByDescending(h => h.Hours).ThenBy(h => h.Name).ToList();
+  }
+
+  /// `worker`'s hours in `from`–`to`.
+  public static decimal ForWorker(Principal worker, DateTime from, DateTime to) {
+    var line = ByPerson(from, to).FirstOrDefault(h => h.Worker == worker.Id);
+    return line == null ? 0m : line.Hours;
+  }
+}

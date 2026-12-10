@@ -1,0 +1,9 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Where a request for time off stands. ⚠ Appended, never inserted.
+public enum TimeOffState {
+  [Label("Waiting")] Pending,
+  [Label("Approved")] Approved,
+  [Label("Declined")] Declined,
+  [Label("Withdrawn")] Withdrawn,
+}

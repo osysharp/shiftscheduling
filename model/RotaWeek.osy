@@ -1,0 +1,250 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+using Osysharp.Ui;
+
+/// The manager's week: seven days of shifts, each with how full it is; add, change, fill, publish, cancel; copy last
+/// week; everybody's hours. In a test: `Ui.Click("Add a shift")`, `Ui.Click("Bar · 18:00–23:00")`, `Ui.Click("Publish")`.
+[Composable]
+[Authorize(ManagesShifts)]
+public component RotaWeek() {
+  DateOnly? day = null;
+  RotaWeekView view = new RotaWeekView();
+  List<ShiftPosition> positions = [];
+  string done = "";
+  string problem = "";
+  // a shift being added or changed
+  bool editing = false;
+  Guid editingId = Guid.Empty;
+  string title = "";
+  ShiftPosition? position = null;
+  DateOnly? onDay = null;
+  TimeOnly starts = new TimeOnly(9, 0);
+  TimeOnly ends = new TimeOnly(17, 0);
+  int needed = 1;
+  int breakMinutes = 0;
+  string location = "";
+  string note = "";
+  // a shift opened
+  Guid open = Guid.Empty;
+  ShiftCard opened = new ShiftCard();
+  List<ShiftAssignment> crew = [];
+  string search = "";
+  List<RotaPerson> found = [];
+  string confirm = "";
+  Guid confirmFor = Guid.Empty;
+
+  on mount { Load(); }
+  action Load() { view = RotaWeekView.Read(day); positions = ShiftPosition.Where(p => p.Active).OrderBy(p => p.SortOrder).ThenBy(p => p.Name).Take(100).ToList(); }
+  action Prev() { day = view.Monday.AddDays(-7); Load(); }
+  action Next() { day = view.Monday.AddDays(7); Load(); }
+  action ThisWeek() { day = null; Load(); }
+  action Publish() {
+    done = ""; problem = "";
+    var n = Shift.PublishBetween(RotaClock.DayStart(view.Monday), RotaClock.DayStart(view.Monday.AddDays(7)));
+    done = n == 1 ? "1 shift is on the rota." : $"{n} shifts are on the rota.";
+    Load();
+  }
+  action CopyLast() {
+    done = ""; problem = "";
+    var n = Shift.CopyWeek(view.Monday.AddDays(-7), view.Monday);
+    done = n == 0 ? "Last week had no shifts to copy." : $"{n} shifts copied from last week, as drafts.";
+    Load();
+  }
+  action StartNew(DateOnly d) {
+    editingId = Guid.Empty; title = ""; position = null; onDay = d; starts = new TimeOnly(9, 0); ends = new TimeOnly(17, 0);
+    needed = 1; breakMinutes = 0; location = ""; note = ""; problem = ""; editing = true;
+  }
+  action StartEdit() {
+    var s = Shift.Single(x => x.Id == open);
+    var a = RotaClock.Local(s.StartsAt);
+    editingId = s.Id; title = s.Title; position = s.Position; onDay = DateOnly.FromDateTime(a);
+    starts = TimeOnly.FromDateTime(a); ends = TimeOnly.FromDateTime(RotaClock.Local(s.EndsAt));
+    needed = s.Needed; breakMinutes = s.BreakMinutes; location = s.Location; note = s.Note; problem = ""; open = Guid.Empty; editing = true;
+  }
+  action StopEdit() { editing = false; }
+  action Save() {
+    problem = "";
+    if (title.Trim() == "") { problem = "Give the shift a name."; return; }
+    if (onDay == null) { problem = "Choose the day."; return; }
+    var startsAt = RotaClock.Instant(onDay!.Value, starts);
+    // An end at or before the start is the next morning — a night shift.
+    var endsAt = RotaClock.Instant(ends > starts ? onDay!.Value : onDay!.Value.AddDays(1), ends);
+    try {
+      if (editingId == Guid.Empty) {
+        Shift.Plan(title, startsAt, endsAt, needed, position, breakMinutes, location, note);
+        done = $"{title.Trim()} is added as a draft.";
+      } else {
+        var s = Shift.Single(x => x.Id == editingId);
+        s.Title = title.Trim(); s.Position = position; s.BreakMinutes = breakMinutes; s.Location = location.Trim(); s.Note = note.Trim();
+        UnitOfWork.Commit();
+        s.Change(startsAt, endsAt, needed);
+        done = $"{s.Title} is saved.";
+      }
+      editing = false;
+      Load();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Open(ShiftCard s) { open = s.Id; opened = s; search = ""; found = []; confirm = ""; problem = ""; crew = Shift.Single(x => x.Id == s.Id).Crew(); }
+  action Close() { open = Guid.Empty; }
+  action Reopen() { var s = Shift.Single(x => x.Id == open); opened = ShiftCard.OfShift(s); crew = s.Crew(); Load(); }
+  action Find() { found = RotaPerson.Find(search); }
+  action Put(Guid person, bool anyway) {
+    problem = ""; confirm = "";
+    var outcome = ShiftAssignment.Assign(Shift.Single(x => x.Id == open), Principal.Single(p => p.Id == person), anyway);
+    if (outcome.IsAssigned) { done = outcome.Message; found = []; search = ""; Reopen(); }
+    else if (outcome.Result == ShiftResult.NeedsConfirmation) { confirm = outcome.Message; confirmFor = person; }
+    else { problem = outcome.Message; }
+  }
+  action TakeOff(ShiftAssignment a) {
+    problem = "";
+    try { var name = RotaWords.Name(a.Worker); a.Unassign(); done = $"{name} is off {opened.Title}."; Reopen(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action PublishOne() {
+    problem = "";
+    try { Shift.Single(x => x.Id == open).Publish(); done = $"{opened.Title} is on the rota."; Reopen(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action CancelIt() {
+    problem = "";
+    try { Shift.Single(x => x.Id == open).Cancel(); done = $"{opened.Title} is cancelled; the people on it are told."; open = Guid.Empty; Load(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action DeleteIt() {
+    problem = "";
+    try { Shift.Single(x => x.Id == open).DeleteDraft(); done = $"{opened.Title} is deleted."; open = Guid.Empty; Load(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 5) {
+      Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+        Button("‹ Previous week", onPress: Prev, size: Size.Sm, tone: Tone.Ghost);
+        Text(view.Title, fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold);
+        Button("Next week ›", onPress: Next, size: Size.Sm, tone: Tone.Ghost);
+        Button("This week", onPress: ThisWeek, size: Size.Sm, tone: Tone.Ghost);
+        Spacer();
+        Button("Copy last week", onPress: CopyLast, size: Size.Sm, tone: Tone.Ghost);
+        Button(view.Drafts == 0 ? "Publish" : view.Drafts == 1 ? "Publish 1 draft" : $"Publish {view.Drafts} drafts", onPress: Publish, size: Size.Sm, tone: Tone.Primary,
+               disabled: view.Drafts == 0);
+      }
+      Row(gap: 6, wrap: Wrapping.Wrap) {
+        Metric("drafts", text: view.Drafts.ToString());
+        Metric("open places", text: view.OpenPlaces.ToString());
+        Metric("hours on the rota", text: view.Hours.ToString("0.##"));
+      }
+      if (done != "") { Alert(done, tone: Tone.Success); }
+      if (problem != "" && open == Guid.Empty && !editing) { Alert(problem, tone: Tone.Danger); }
+      Box(display: Display.Grid, cols: Layout.AtLeast(Laptop) ? "repeat(7, minmax(0, 1fr))" : "1fr", gap: 3, role: UiRole.List, label: "Days") {
+        foreach (var d in view.Days) {
+          Stack(gap: 2, role: UiRole.ListItem, label: d.Label, minW: "0") {
+            Row(gap: 1, align: Align.Center) {
+              Text(d.Label, fontWeight: FontWeight.Semibold, grow: 1);
+              IconButton("Add a shift on " + d.Label, onPress: () => StartNew(d.Day), size: Size.Sm, tone: Tone.Ghost) { Text("+"); }
+            }
+            if (d.Shifts.Count == 0) { Text("—", color: Colors.TextMuted, fontSize: FontSize.Caption); }
+            foreach (var s in d.Shifts) {
+              Pressable(onClick: () => Open(s), label: s.Title + " · " + s.Times) {
+                Stack(gap: 1, p: 3, rounded: Radius.Md, borderW: 1, border: Colors.Border,
+                      bg: s.Cancelled ? Colors.Surface : s.Draft ? Colors.Surface : s.Filled >= s.Needed ? Colors.Success.Subtle : Colors.Warning.Subtle,
+                      opacity: s.Cancelled ? 0.6 : 1) {
+                  Text(s.Times, fontSize: FontSize.Caption, fontFamily: Font.Mono, color: Colors.TextMuted);
+                  Text(s.Title, fontWeight: FontWeight.Medium);
+                  if (s.Position != "") { Text(s.Position, fontSize: FontSize.Caption, color: Colors.TextSecondary); }
+                  Text(s.Cancelled ? "Cancelled" : (s.Draft ? "Draft · " : "") + $"{s.Filled} of {s.Needed}", fontSize: FontSize.Caption,
+                       color: s.Filled >= s.Needed ? Colors.TextSecondary : Colors.TextMuted);
+                }
+              }
+            }
+          }
+        }
+      }
+      Stack(gap: 2) {
+        SectionLabel("Hours this week");
+        Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+              role: (view.People.Count == 0) ? UiRole.Group : UiRole.List, label: "Hours this week") {
+          if (view.People.Count == 0) { Box(p: 4) { Text("Nobody is on a shift this week yet.", color: Colors.TextMuted); } }
+          foreach (var p in view.People) {
+            Row(gap: 3, align: Align.Center, px: 4, py: 2, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: p.Name) {
+              Text(p.Name, grow: 1);
+              Text(p.Shifts == 1 ? "1 shift" : $"{p.Shifts} shifts", color: Colors.TextMuted, fontSize: FontSize.Caption);
+              Text(p.Hours.ToString("0.##") + " h", fontVariant: FontVariant.TabularNums, w: "80px", textAlign: TextAlign.Right);
+            }
+          }
+        }
+      }
+    }
+    if (open != Guid.Empty) {
+      Dialog(opened.Title, onDismiss: Close, subtitle: opened.When + (opened.Position != "" ? " · " + opened.Position : "") + (opened.Location != "" ? " · " + opened.Location : "")) {
+        Row(gap: 2, wrap: Wrapping.Wrap) {
+          if (opened.Cancelled) { Badge("Cancelled", tone: Tone.Danger); }
+          else if (opened.Draft) { Badge("Draft", tone: Tone.Ghost); }
+          Badge($"{opened.Filled} of {opened.Needed}", tone: opened.Filled >= opened.Needed ? Tone.Success : Tone.Warning);
+          Badge(opened.Hours.ToString("0.##") + " h", tone: Tone.Ghost);
+        }
+        Stack(gap: 0, role: UiRole.List, label: "On this shift") {
+          foreach (var a in crew) {
+            Row(gap: 3, align: Align.Center, py: 2, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: RotaWords.Name(a.Worker)) {
+              Text($"{a.Slot}.", color: Colors.TextMuted, w: "24px");
+              Text(RotaWords.Name(a.Worker), grow: 1);
+              if (!opened.Cancelled) { Button("Take off", onPress: () => TakeOff(a), size: Size.Sm, tone: Tone.Ghost); }
+            }
+          }
+        }
+        if (!opened.Cancelled && opened.Filled < opened.Needed) {
+          Row(gap: 2, align: Align.End) {
+            Box(grow: 1, minW: "0") { SearchField("Find a person", value: search) { } }
+            Button("Find", onPress: Find, size: Size.Sm);
+          }
+          Stack(gap: 0, role: UiRole.List, label: "People found") {
+            foreach (var h in found) {
+              Row(gap: 3, align: Align.Center, py: 2, role: UiRole.ListItem, label: h.Name) {
+                Stack(gap: 0, grow: 1, minW: "0") {
+                  Text(h.Name, fontWeight: FontWeight.Medium);
+                  Text(h.Email, fontSize: FontSize.Caption, color: Colors.TextMuted);
+                }
+                Button("Put on", onPress: () => Put(h.Id, false), size: Size.Sm);
+              }
+            }
+          }
+        }
+        if (confirm != "") {
+          Alert(confirm + " Put them on anyway?", tone: Tone.Warning);
+          Row(gap: 2, justify: Justify.End) { Button("Put on anyway", onPress: () => Put(confirmFor, true), size: Size.Sm, tone: Tone.Primary); }
+        }
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End, wrap: Wrapping.Wrap) {
+          if (opened.Draft) { Button("Delete draft", onPress: DeleteIt, tone: Tone.Danger, size: Size.Sm); }
+          if (!opened.Draft && !opened.Cancelled && !opened.Started) { Button("Cancel shift", onPress: CancelIt, tone: Tone.Danger, size: Size.Sm); }
+          if (!opened.Cancelled) { Button("Change", onPress: StartEdit, tone: Tone.Ghost, size: Size.Sm); }
+          if (opened.Draft) { Button("Publish", onPress: PublishOne, tone: Tone.Primary, size: Size.Sm); }
+          Button("Done", onPress: Close, tone: Tone.Ghost, size: Size.Sm);
+        }
+      }
+    }
+    if (editing) {
+      Dialog(editingId == Guid.Empty ? "Add a shift" : "Change " + title, onDismiss: StopEdit,
+             subtitle: editingId == Guid.Empty ? "It is a draft until you publish it." : "The people on it are told if its times change.") {
+        Field("Name", value: title, placeholder: "Morning, front desk");
+        if (positions.Count > 0) { Dropdown("Position", value: position, options: positions, placeholder: "Any") { p => Text(p.Name); } }
+        Row(gap: 3, wrap: Wrapping.Wrap) {
+          Box(w: "200px") { DatePicker("Day", value: onDay); }
+          Box(w: "140px") { TimePicker("Starts", value: starts, minuteStep: 15); }
+          Box(w: "140px") { TimePicker("Ends", value: ends, minuteStep: 15); }
+        }
+        Row(gap: 3, wrap: Wrapping.Wrap) {
+          Box(w: "140px") { NumberField("People", value: needed, min: 1); }
+          Box(w: "160px") { NumberField("Break (minutes)", value: breakMinutes, min: 0); }
+          Box(w: "220px") { Field("Where", value: location); }
+        }
+        Field("Note", value: note);
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopEdit, tone: Tone.Ghost);
+          Button("Save", onPress: Save, tone: Tone.Primary);
+        }
+      }
+    }
+  }
+}

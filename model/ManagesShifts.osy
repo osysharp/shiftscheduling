@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// THE SEAM — who runs the rota: adds, changes, publishes and cancels shifts, puts anybody on one or takes them off,
+/// approves time off, cover and swaps, and reads everything. Nobody, until the app says: `policy ManagesShifts => IsManager;`.
+virtual policy ManagesShifts => false;

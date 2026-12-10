@@ -1,0 +1,192 @@
+// Putting people on shifts and taking them off. One check — `shift.WhyNotOn(worker)` — answers every way onto a shift, so a
+// claim, an assignment, cover and a swap are all refused for the same reasons, each a sentence a person can be shown.
+
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+
+/// A person's place on a shift. Made by `Assign` or `Claim`, handed over only by cover or a swap, and given up
+/// by `place.Unassign()` or `place.Drop()`. A place is held by one person, and a person holds one place a shift — declared here, so
+/// no write can break either.
+[Unique(Shift, Slot, "That place on the shift is already taken.")]
+[Unique(Shift, Worker, "Already on this shift.")]
+// Any signed-in person may hold a place, so the holder's own rule is asked of every caller by design.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity ShiftAssignment {
+  [Required, Immutable] Shift Shift;
+  [Required] Principal Worker;
+  /// The numbered place held on the shift, 1 to its `Needed`.
+  [Min(1), Immutable] int Slot;
+  [Immutable] DateTime AssignedAt = DateTime.UtcNow;
+  /// Who put them on — themselves when they claimed it.
+  [Immutable] Principal? AssignedBy;
+  /// When the reminder went out — set once, by the reminder.
+  DateTime? RemindedAt;
+  ReminderState Reminder;         // no default — ShiftReminder owns it
+
+  security {
+    allow read when ManagesShifts;
+    allow read when WorksShifts where Shift.State != ShiftState.Draft;
+    allow read when IsAuthenticated where Worker == user && Shift.State != ShiftState.Draft;
+    // Every write is one of the kit's functions, which say whose place it is and whether it may change hands.
+    allow create, update, delete when IsAuthenticated;
+    deny create except via Assign, Claim;
+    deny update Worker except via ShiftCoverRequest.Accept, ShiftCoverRequest.Decide;
+    deny update RemindedAt;
+    deny delete except via Unassign, Drop, Shift.DeleteDraft, RotaRecords.EraseOf;
+  }
+
+  private ShiftOutcome Placed() {
+    Raise(new ShiftAssigned { Assignment = this });
+    UnitOfWork.Commit();
+    var shift = this.Shift;
+    return new ShiftOutcome { Result = ShiftResult.Assigned, Assignment = this,
+                              Message = this.Worker.Id == CurrentPrincipal().Id ? "You are on " + shift.Title + "." : RotaWords.Name(this.Worker) + " is on " + shift.Title + "." };
+  }
+
+  /// Put `worker` on `shift` — a draft or a published one — in its lowest free place. Refused, with the reason, for what
+  /// nobody may go past; answers `NeedsConfirmation` for what a manager may (they said they are not free then, the week's
+  /// hours) until asked again with `despiteWarnings: true`. Never throws for a refusal.
+  [Server, Authorize(ManagesShifts)]
+  public static ShiftOutcome Assign(Osysharp.ShiftScheduling.Shift shift, Principal worker, bool despiteWarnings = false) {
+    var hard = shift.HardRefusal(worker, null);
+    if (hard != "") { return ShiftOutcome.Refused(hard); }
+    if (shift.OpenPlaces() == 0) { return ShiftOutcome.Refused("This shift is full."); }
+    if (!despiteWarnings) {
+      var warning = shift.Warning(worker, null);
+      if (warning != "") { return new ShiftOutcome { Result = ShiftResult.NeedsConfirmation, Message = warning }; }
+    }
+    var slot = shift.FirstFreePlace();
+    if (slot == 0) { return ShiftOutcome.Refused("This shift is full."); }
+    // Made here, in the function the deny names — a helper would not be let past it.
+    return (new ShiftAssignment { Shift = shift, Worker = worker, Slot = slot, AssignedBy = CurrentPrincipal() }).Placed();
+  }
+
+  /// Claim an open place on a published shift for yourself — where the app lets workers claim. Refused, with the reason,
+  /// for anything `shift.WhyNotOn(worker)` says. Never throws for a refusal.
+  [Server, Authorize(WorksShifts)]
+  public static ShiftOutcome Claim(Osysharp.ShiftScheduling.Shift shift) {
+    if (!App.Setting<ShiftSchedulingSetup>().WorkersClaimOpenShifts) { return ShiftOutcome.Refused("Shifts are given out by whoever runs the rota."); }
+    if (shift.State == ShiftState.Draft) { return ShiftOutcome.Refused("This shift is not on the rota yet."); }
+    var me = CurrentPrincipal();
+    var why = shift.WhyNotOn(me);
+    if (why != "") { return ShiftOutcome.Refused(why); }
+    var slot = shift.FirstFreePlace();
+    if (slot == 0) { return ShiftOutcome.Refused("This shift is full."); }
+    return (new ShiftAssignment { Shift = shift, Worker = me, Slot = slot, AssignedBy = me }).Placed();
+  }
+
+  /// Take somebody off a shift. Their place is free again and their reminder is stopped.
+  [Server, Authorize(ManagesShifts)]
+  public void Unassign() {
+    var shift = this.Shift;
+    var worker = this.Worker;
+    var slot = this.Slot;
+    StopReminder(this.Id);
+    foreach (var c in ShiftCoverRequest.Where(c => c.Assignment == this || c.InExchangeFor == this).Take(50).ToList()) { c.Delete(); }
+    this.Delete();
+    shift.Removed(worker, slot);
+  }
+
+  /// Give up your own place — where the app lets workers drop a shift, and no later than its cut-off before the start.
+  /// Otherwise ask for cover (`ShiftCoverRequest.AskForCover`).
+  [Server, Authorize(IsAuthenticated)]
+  public void Drop() {
+    if (this.Worker.Id != CurrentPrincipal().Id) { throw new NotAuthorized("Only the person on it can give this place up."); }
+    var setup = App.Setting<ShiftSchedulingSetup>();
+    if (!setup.WorkersMayDrop) { throw new ValidationException("Ask for cover instead — somebody takes the shift, and you are off it."); }
+    if (this.Shift.StartsAt - DateTime.UtcNow < setup.DropCutoff) {
+      throw new ValidationException("It is too close to the start to drop this shift — ask for cover instead.");
+    }
+    var shift = this.Shift;
+    var slot = this.Slot;
+    StopReminder(this.Id);
+    foreach (var c in ShiftCoverRequest.Where(c => c.Assignment == this || c.InExchangeFor == this).Take(50).ToList()) { c.Delete(); }
+    this.Delete();
+    shift.Removed(CurrentPrincipal(), slot);
+  }
+
+  internal void RequireMayAskForCover() {
+    if (this.Worker.Id != CurrentPrincipal().Id) { throw new NotAuthorized("Only the person on the shift can ask for cover."); }
+    if (this.Shift.State != ShiftState.Published) { throw new ValidationException("That shift is not on the rota."); }
+    if (this.Shift.StartsAt <= DateTime.UtcNow) { throw new ValidationException("That shift has already started."); }
+    if (ShiftCoverRequest.Any(c => c.Assignment == this && (c.State == CoverState.Open || c.State == CoverState.Taken))) {
+      throw new ValidationException("You have already asked for cover for this shift.");
+    }
+  }
+
+  /// When this place's reminder falls due: the shift's start less the lead.
+  private DateTime ReminderDueAt() { return this.Shift.StartsAt - App.Setting<ShiftSchedulingSetup>().ReminderLead; }
+
+  /// How long until then, never negative. A draft's reminder, or one with no lead set, waits until it is woken.
+  internal TimeSpan ReminderWait() {
+    if (this.Shift.State != ShiftState.Published || App.Setting<ShiftSchedulingSetup>().ReminderLead <= TimeSpan.Zero) { return TimeSpan.FromDays(3650); }
+    var wait = this.ReminderDueAt() - DateTime.UtcNow;
+    return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
+  }
+
+  /// Is the place's reminder due now: published, not started, and inside the lead.
+  internal bool ReminderIsDue() {
+    return this.Shift.State == ShiftState.Published && App.Setting<ShiftSchedulingSetup>().ReminderLead > TimeSpan.Zero
+        && this.Shift.StartsAt > DateTime.UtcNow && this.ReminderWait() == TimeSpan.Zero;
+  }
+
+  /// Say it: stamp the place and tell whoever listens. Called by the reminder's own run, nowhere else.
+  internal void FireReminder() {
+    this.RemindedAt = DateTime.UtcNow;
+    Raise(new ShiftReminderDue { Assignment = this });
+  }
+
+  /// Stop a place's reminder before the place is deleted — in a commit of its own, so the run has stopped before the row
+  /// goes, wherever this is called from: a raise inside a caller's `try` is held until that try completes, which would be
+  /// after the delete (workflow-raise#in-a-try). Every verb that deletes a place calls this first.
+  [CommitsAlone]
+  internal static void StopReminder(Guid place) {
+    var a = ShiftAssignment.FirstOrDefault(x => x.Id == place);
+    if (a != null) { ShiftReminder.RaiseStop(a!); }
+  }
+
+  /// A worker's places, those still to come first (soonest first), then the ones behind them (latest first).
+  public static List<ShiftAssignment> HeldBy(Principal worker, int take = 100) {
+    var now = DateTime.UtcNow;
+    var ahead = ShiftAssignment.Include(a => a.Shift).Where(a => a.Worker == worker && a.Shift.EndsAt > now)
+                               .OrderBy(a => a.Shift.StartsAt).Take(take).ToList();
+    var behind = ShiftAssignment.Include(a => a.Shift).Where(a => a.Worker == worker && a.Shift.EndsAt <= now)
+                                .OrderByDescending(a => a.Shift.StartsAt).Take(take).ToList();
+    ahead.AddRange(behind);
+    return ahead;
+  }
+}
+
+// The reminder before a shift, one run per place: it waits until the lead before the shift starts, then says so once.
+// It sleeps while the shift is a draft, re-sets itself when the shift is published or moved, and stops when the place is
+// given up or the shift cancelled. The kit never decides HOW somebody is told — it raises `ShiftReminderDue`.
+public workflow ShiftReminder {
+  Tracks    = ShiftAssignment.Reminder;
+  Autostart = true;
+  Initial   = Waiting;
+
+  /// The shift was published or moved — the clock is set again.
+  event Rearm();
+  /// The place was given up, or the shift cancelled.
+  event Stop();
+
+  state Waiting {
+    // A place taken inside the lead is reminded in the very commit that makes it.
+    enter {
+      if (this.Item.ReminderIsDue()) { this.Item.FireReminder(); goto Sent; }
+    }
+    Expire { Within = this.Item.ReminderWait(); Accrues = false; }
+    on Expire {
+      when (this.Item.Shift.State == ShiftState.Cancelled || this.Item.Shift.StartsAt <= DateTime.UtcNow) { goto Stopped; }
+      when (this.Item.ReminderIsDue()) { this.Item.FireReminder(); goto Sent; }
+      default { goto Waiting; }
+    }
+    on Rearm { goto Waiting; }
+    on Stop { goto Stopped; }
+  }
+
+  terminal success Sent { }
+  terminal cancel  Stopped { }
+}

@@ -1,0 +1,12 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// Answers a position's requirements ("food-hygiene", "forklift", "first-aid"): whether a person meets one on a day.
+/// Found, never wired — an app writes one, or a bridge to a qualifications kit brings it. With several, a requirement is met
+/// when any of them confirms it. With a requirement declared and nothing that answers it, nobody meets it: the kit never
+/// assumes a person qualifies.
+public interface IShiftRequirements {
+  /// Why `worker` does not meet `requirement` at `on` — or null when they do.
+  string? Unmet(Principal worker, string requirement, DateTime on);
+}

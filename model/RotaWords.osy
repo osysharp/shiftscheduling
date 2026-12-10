@@ -1,0 +1,16 @@
+// How the rota words what it shows: a person's name, a run of days.
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// The words the rota is told in — a person as it names them, "12–14 Oct".
+public static class RotaWords {
+  /// A person's name as the rota writes it.
+  public static string Name(Principal p) { return p.DisplayName != null && p.DisplayName != "" ? p.DisplayName : p.Email; }
+
+  /// "12 Oct", or "12–14 Oct".
+  internal static string Days(DateOnly from, DateOnly to) {
+    if (from == to) { return from.ToString("d MMM yyyy"); }
+    return from.ToString("d MMM") + " – " + to.ToString("d MMM yyyy");
+  }
+}

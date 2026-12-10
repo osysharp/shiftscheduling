@@ -1,0 +1,268 @@
+// Building the rota: adding and changing shifts, publishing a week in one go, copying a week, cancelling.
+
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+using Osysharp.Workflow;
+
+/// One shift: when, for what, and how many people it needs. Its times, headcount and state change only through the kit's
+/// functions (`shift.Change(…)`, `Shift.PublishBetween`, `shift.Cancel(…)`), so nobody is ever left on a shift that silently moved or
+/// shrank. A draft that was never published may be deleted; a published one is cancelled, never deleted.
+public entity Shift {
+  [Required, MaxLength(120)] string Title;
+  ShiftPosition? Position;
+  DateTime StartsAt;
+  DateTime EndsAt;
+  /// Unpaid break inside the shift — taken off its hours.
+  [Min(0), Max(720)] int BreakMinutes = 0;
+  /// How many people it needs — and so how many numbered places it has.
+  [Min(1), Max(500)] int Needed = 1;
+  [MaxLength(120)] string Location = "";
+  [MaxLength(500)] string Note = "";
+  ShiftState State = ShiftState.Draft;
+  DateTime? PublishedAt;
+  DateTime? CancelledAt;
+  [MaxLength(300)] string CancelReason = "";
+
+  invariant EndsAt > StartsAt message "A shift must end after it starts.";
+
+  security {
+    allow read when ManagesShifts;
+    allow read when WorksShifts where State != ShiftState.Draft;
+    allow create, update when ManagesShifts;
+    deny update StartsAt, EndsAt, Needed except via Change;
+    deny update State except via PublishBetween, Cancel;
+    deny update PublishedAt except via PublishBetween;
+    deny update CancelledAt, CancelReason except via Cancel;
+    allow delete when ManagesShifts;
+    deny delete except via DeleteDraft;
+  }
+
+  /// The hours a shift counts for: its length less its break.
+  public decimal Hours() {
+    var minutes = (decimal)(this.EndsAt - this.StartsAt).TotalMinutes - this.BreakMinutes;
+    return minutes <= 0m ? 0m : Math.Round(minutes / 60m, 2);
+  }
+
+  /// How many places are still free on the shift (none once it is cancelled).
+  public int OpenPlaces() {
+    if (this.State == ShiftState.Cancelled) { return 0; }
+    var taken = ShiftAssignment.Count(a => a.Shift == this);
+    return Math.Max(0, this.Needed - taken);
+  }
+
+  /// Who is on the shift, by place.
+  public List<ShiftAssignment> Crew() {
+    return ShiftAssignment.Include(a => a.Worker).Where(a => a.Shift == this).OrderBy(a => a.Slot).Take(500).ToList();
+  }
+
+  /// The hard reasons `worker` cannot be on `shift`, whoever asks — "" when there is none. `leaving` is a place the
+  /// person gives up in the same move (a swap), so it neither clashes nor counts.
+  internal string HardRefusal(Principal worker, ShiftAssignment? leaving) {
+    var who = worker.Id == CurrentPrincipal().Id ? "You are" : RotaWords.Name(worker) + " is";
+    if (this.State == ShiftState.Cancelled) { return "This shift is cancelled."; }
+    if (this.StartsAt <= DateTime.UtcNow) { return "This shift has already started."; }
+    if (ShiftAssignment.Any(a => a.Shift == this && a.Worker == worker)) { return who + " already on this shift."; }
+    var leavingId = leaving == null ? Guid.Empty : leaving.Id;
+    var clash = ShiftAssignment.Where(a => a.Worker == worker && a.Id != leavingId && a.Shift.State != ShiftState.Cancelled
+                                           && a.Shift.StartsAt < this.EndsAt && a.Shift.EndsAt > this.StartsAt)
+                               .Select(a => a.Shift.Title).FirstOrDefault();
+    if (clash != null) { return who + " on " + clash + " then."; }
+    var shiftStarts = this.StartsAt;
+    var shiftEnds = this.EndsAt;
+    var off = TimeOffRequest.Where(r => r.Worker == worker && r.State == TimeOffState.Approved).Take(200).ToList()
+                            .Where(r => r.Starts() < shiftEnds && r.Ends() > shiftStarts).FirstOrDefault();
+    if (off != null) {
+      return who + " off " + (off.From == off.To ? "on " + off.From.ToString("d MMM") : "from " + off.From.ToString("d MMM") + " to " + off.To.ToString("d MMM")) + ".";
+    }
+    if (this.Position != null) {
+      var position = this.Position;
+      var checkers = App.Implementations<IShiftRequirements>();
+      foreach (var r in PositionRequirement.Where(r => r.Position == position).OrderBy(r => r.Key).Take(50).ToList()) {
+        var label = r.Label != "" ? r.Label : r.Key;
+        if (checkers.Count == 0) { return position.Name + " needs " + label + ", and nothing in this app can confirm it."; }
+        // Met when any answer confirms it (an app's own records, a qualifications kit); refused with the first one's reason.
+        string? first = null;
+        var met = false;
+        foreach (var c in checkers) {
+          var why = c.Unmet(worker, r.Key, this.StartsAt);
+          if (why == null) { met = true; } else if (first == null) { first = why; }
+        }
+        if (!met) { return position.Name + " needs " + label + ": " + first; }
+      }
+    }
+    foreach (var rule in App.Implementations<IShiftRule>()) {
+      var why = rule.Refusal(this, worker);
+      if (why != null) { return why; }
+    }
+    return "";
+  }
+
+  /// What a manager may go past knowingly — "" when nothing: a weekly unavailability, the week's hours cap.
+  internal string Warning(Principal worker, ShiftAssignment? leaving) {
+    var who = worker.Id == CurrentPrincipal().Id ? "You are" : RotaWords.Name(worker) + " is";
+    foreach (var u in Unavailability.Where(u => u.Worker == worker).Take(50).ToList()) {
+      if (u.Overlaps(this.StartsAt, this.EndsAt)) { return who + " not free " + u.InWords() + "."; }
+    }
+    var cap = App.Setting<ShiftSchedulingSetup>().MaxHoursPerWeek;
+    if (cap > 0m) {
+      var week = WorkerHours.InWeekOf(worker, DateOnly.FromDateTime(RotaClock.Local(this.StartsAt)), leaving == null ? null : leaving.Shift);
+      if (week + this.Hours() > cap) {
+        return $"That makes {week + this.Hours():0.##} hours that week, over the {cap:0.##} allowed.";
+      }
+    }
+    return "";
+  }
+
+  /// Why `worker` may not be on `shift` now — "" when they may. Every way onto a shift asks this: cancelled, started,
+  /// already on it, full, on another shift then, off that day, a position's requirement unmet, the app's own rules; and,
+  /// for a place they take themselves, the hours they said they are not free and the week's hours cap.
+  public string WhyNotOn(Principal worker) {
+    var hard = this.HardRefusal(worker, null);
+    if (hard != "") { return hard; }
+    if (this.OpenPlaces() == 0) { return "This shift is full."; }
+    return this.Warning(worker, null);
+  }
+
+  /// The lowest free place on the shift, or 0 when it is full.
+  internal int FirstFreePlace() {
+    var taken = ShiftAssignment.Where(a => a.Shift == this).Select(a => a.Slot).Take(this.Needed + 1).ToList();
+    var place = 1;
+    while (taken.Contains(place)) { place = place + 1; }
+    return place > this.Needed ? 0 : place;
+  }
+
+  internal void Removed(Principal worker, int slot) {
+    Raise(new ShiftUnassigned { Shift = this, Worker = worker, Slot = slot, By = CurrentPrincipal() });
+    UnitOfWork.Commit();
+  }
+
+  /// "09:00–17:00" — and the day after, when it runs past midnight.
+  internal string Times() {
+    var a = RotaClock.Local(this.StartsAt);
+    var b = RotaClock.Local(this.EndsAt);
+    return a.ToString("HH:mm") + "–" + b.ToString("HH:mm") + (DateOnly.FromDateTime(b) != DateOnly.FromDateTime(a) ? " (+1)" : "");
+  }
+
+  /// Add a shift — a draft until it is published. In code a manager may also write `new Shift { … }` directly.
+  [Server, Authorize(ManagesShifts)]
+  public static Shift Plan(string title, DateTime startsAt, DateTime endsAt, int needed = 1, ShiftPosition? position = null,
+                        int breakMinutes = 0, string location = "", string note = "") {
+    if (endsAt <= startsAt) { throw new ValidationException("A shift must end after it starts."); }
+    var s = new Shift { Title = title.Trim(), StartsAt = startsAt, EndsAt = endsAt, Needed = needed, Position = position,
+                        BreakMinutes = breakMinutes, Location = location.Trim(), Note = note.Trim() };
+    UnitOfWork.Commit();
+    return s;
+  }
+
+  /// Change a shift's times and headcount. Refused — with the reason — when it would leave somebody on it with a clash,
+  /// or cut places already taken. On a published shift its people are told (`ShiftChanged`) and their reminders re-set.
+  [Server, Authorize(ManagesShifts)]
+  public void Change(DateTime startsAt, DateTime endsAt, int needed) {
+    if (this.State == ShiftState.Cancelled) { throw new ValidationException("This shift is cancelled."); }
+    if (endsAt <= startsAt) { throw new ValidationException("A shift must end after it starts."); }
+    if (needed < 1) { throw new ValidationException("A shift needs at least one person."); }
+    var crew = this.Crew();
+    var highest = crew.Count == 0 ? 0 : crew.Max(a => a.Slot);
+    if (needed < highest) {
+      throw new ValidationException($"Somebody holds place {highest}, so the shift cannot need fewer than {highest}. Take them off first.");
+    }
+    var moved = startsAt != this.StartsAt || endsAt != this.EndsAt;
+    if (moved) {
+      var shiftId = this.Id;
+      foreach (var a in crew) {
+        var worker = a.Worker;
+        var clash = ShiftAssignment.Where(x => x.Worker == worker && x.Shift.Id != shiftId && x.Shift.State != ShiftState.Cancelled
+                                               && x.Shift.StartsAt < endsAt && x.Shift.EndsAt > startsAt)
+                                   .Select(x => x.Shift.Title).FirstOrDefault();
+        if (clash != null) { throw new ValidationException(RotaWords.Name(worker) + " is on " + clash + " then."); }
+      }
+    }
+    this.StartsAt = startsAt;
+    this.EndsAt = endsAt;
+    this.Needed = needed;
+    if (moved && this.State == ShiftState.Published) {
+      foreach (var a in crew) { ShiftReminder.RaiseRearm(a); }
+      Raise(new ShiftChanged { Shift = this, Workers = crew.Select(a => a.Worker).ToList() });
+    }
+    UnitOfWork.Commit();
+  }
+
+  /// Put drafts on the rota: every draft starting in `from`–`to`. Answers how many. The people on them are told once
+  /// (`ShiftsPublished`), and their reminders armed.
+  [Server, Authorize(ManagesShifts)]
+  [SuppressWarning("cost-unbounded-read")]   // a week's drafts: a manager publishes what they built, however many
+  public static int PublishBetween(DateTime from, DateTime to) {
+    var drafts = Shift.Where(s => s.State == ShiftState.Draft && s.StartsAt >= from && s.StartsAt < to).ToList();
+    if (drafts.Count == 0) { return 0; }
+    var now = DateTime.UtcNow;
+    var ids = drafts.Select(s => s.Id).ToList();
+    foreach (var s in drafts) { s.State = ShiftState.Published; s.PublishedAt = now; }
+    var crew = ShiftAssignment.Include(a => a.Worker).Where(a => ids.Contains(a.Shift.Id)).ToList();
+    foreach (var a in crew) { ShiftReminder.RaiseRearm(a); }
+    var workers = crew.Select(a => a.Worker).DistinctBy(w => w.Id).ToList();
+    Raise(new ShiftsPublished { Shifts = drafts, Workers = workers });
+    UnitOfWork.Commit();
+    return drafts.Count;
+  }
+
+  /// Publish one shift.
+  [Server, Authorize(ManagesShifts)]
+  public void Publish() {
+    if (this.State != ShiftState.Draft) { return; }
+    PublishBetween(this.StartsAt, this.StartsAt.AddSeconds(1));
+  }
+
+  /// Cancel a shift: nobody can join it, nobody is reminded of it, and the people on it are named in `ShiftCancelled`.
+  /// Their places are kept, so who was on it stays on record. Idempotent.
+  [Server, Authorize(ManagesShifts)]
+  public void Cancel(string reason = "") {
+    if (this.State == ShiftState.Cancelled) { return; }
+    var crew = this.Crew();
+    if (this.State == ShiftState.Draft) { throw new ValidationException("A draft is deleted, not cancelled."); }
+    this.CancelledAt = DateTime.UtcNow;
+    this.CancelReason = reason.Trim();
+    this.State = ShiftState.Cancelled;
+    foreach (var a in crew) { ShiftReminder.RaiseStop(a); }
+    Raise(new ShiftCancelled { Shift = this, Workers = crew.Select(a => a.Worker).ToList() });
+    UnitOfWork.Commit();
+  }
+
+  /// Delete a draft — one that never went on the rota — with the places on it.
+  [Server, Authorize(ManagesShifts)]
+  public void DeleteDraft() {
+    if (this.State != ShiftState.Draft) { throw new ValidationException("A shift on the rota is cancelled, not deleted."); }
+    foreach (var a in this.Crew()) { ShiftAssignment.StopReminder(a.Id); a.Delete(); }
+    this.Delete();
+    UnitOfWork.Commit();
+  }
+
+  /// Copy the week starting `fromMonday` to the week starting `toMonday` as drafts — the same times on the rota's clock,
+  /// the same positions and headcounts, nobody on them. Cancelled shifts are not copied. Answers how many were made.
+  [Server, Authorize(ManagesShifts)]
+  [SuppressWarning("cost-unbounded-read")]   // one week of shifts
+  public static int CopyWeek(DateOnly fromMonday, DateOnly toMonday) {
+    var from = RotaClock.DayStart(RotaClock.MondayOf(fromMonday));
+    var to = RotaClock.DayStart(RotaClock.MondayOf(fromMonday).AddDays(7));
+    var days = RotaClock.MondayOf(toMonday).DayNumber - RotaClock.MondayOf(fromMonday).DayNumber;
+    var made = 0;
+    foreach (var s in Shift.Where(s => s.StartsAt >= from && s.StartsAt < to && s.State != ShiftState.Cancelled).ToList()) {
+      var startLocal = RotaClock.Local(s.StartsAt);
+      var endLocal = RotaClock.Local(s.EndsAt);
+      var startsAt = RotaClock.Instant(DateOnly.FromDateTime(startLocal).AddDays(days), TimeOnly.FromDateTime(startLocal));
+      var endsAt = RotaClock.Instant(DateOnly.FromDateTime(endLocal).AddDays(days), TimeOnly.FromDateTime(endLocal));
+      new Shift { Title = s.Title, Position = s.Position, StartsAt = startsAt, EndsAt = endsAt, BreakMinutes = s.BreakMinutes,
+                  Needed = s.Needed, Location = s.Location, Note = s.Note };
+      made = made + 1;
+    }
+    UnitOfWork.Commit();
+    return made;
+  }
+
+  /// Published shifts still to come with a free place that `worker` may take now, soonest first.
+  public static List<Shift> OpenFor(Principal worker, int take = 30) {
+    var now = DateTime.UtcNow;
+    var candidates = Shift.Where(s => s.State == ShiftState.Published && s.StartsAt > now).OrderBy(s => s.StartsAt).Take(200).ToList();
+    return candidates.Where(s => s.OpenPlaces() > 0 && s.WhyNotOn(worker) == "").Take(take).ToList();
+  }
+}

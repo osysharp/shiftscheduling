@@ -1,0 +1,222 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+using Osysharp.Ui;
+
+/// The signed-in person's rota: their shifts (ask for cover, drop where allowed), open shifts to claim, cover they could
+/// take, their time off and the hours they are never free. In a test: `Ui.Click("Claim", within: "Bar · Sat 17 Oct")`.
+[Composable]
+[Authorize(SeesShifts)]
+public component MyShifts() {
+  MyRota view = new MyRota();
+  string done = "";
+  string problem = "";
+  // asking for cover
+  Guid covering = Guid.Empty;
+  string coverTitle = "";
+  string coverWhy = "";
+  // asking for time off
+  bool askingOff = false;
+  DateOnly? offFrom = null;
+  DateOnly? offTo = null;
+  string offWhy = "";
+  // not free
+  bool markingBusy = false;
+  DayOfWeek busyDay = DayOfWeek.Monday;
+  bool busyAllDay = true;
+  TimeOnly busyFrom = new TimeOnly(9, 0);
+  TimeOnly busyUntil = new TimeOnly(17, 0);
+
+  on mount { view = MyRota.Read(); }
+  action Reload() { view = MyRota.Read(); }
+  action Claim(ShiftCard s) {
+    done = ""; problem = "";
+    var outcome = ShiftAssignment.Claim(Shift.Single(x => x.Id == s.Id));
+    if (outcome.IsAssigned) { done = outcome.Message; } else { problem = outcome.Message; }
+    Reload();
+  }
+  action Take(CoverLine c) {
+    done = ""; problem = "";
+    try {
+      var r = ShiftCoverRequest.Single(x => x.Id == c.Id).Accept();
+      done = r.State == CoverState.Covered ? $"{c.Shift.Title} is yours." : $"You are taking {c.Shift.Title} — it waits for approval.";
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action AskCover(PlaceCard p) { covering = p.Id; coverTitle = p.Shift.Title; coverWhy = ""; problem = ""; }
+  action StopCover() { covering = Guid.Empty; }
+  action SendCover() {
+    problem = "";
+    try {
+      ShiftCoverRequest.AskForCover(ShiftAssignment.Single(a => a.Id == covering), coverWhy);
+      done = $"You asked for cover for {coverTitle}."; covering = Guid.Empty;
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action TakeBack(PlaceCard p) {
+    done = ""; problem = "";
+    try { ShiftCoverRequest.Single(c => c.Id == p.CoverId).Withdraw(); done = "You took the request back."; Reload(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action Drop(PlaceCard p) {
+    done = ""; problem = "";
+    try { ShiftAssignment.Single(a => a.Id == p.Id).Drop(); done = $"You are off {p.Shift.Title}."; Reload(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action StartOff() { askingOff = true; offFrom = null; offTo = null; offWhy = ""; problem = ""; }
+  action StopOff() { askingOff = false; }
+  action SendOff() {
+    problem = "";
+    if (offFrom == null) { problem = "Choose the first day."; return; }
+    try {
+      TimeOffRequest.Submit(offFrom!.Value, offTo == null ? offFrom!.Value : offTo!.Value, offWhy);
+      done = "You asked for time off."; askingOff = false;
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action WithdrawOff(TimeOffLine l) {
+    done = ""; problem = "";
+    try { TimeOffRequest.Single(r => r.Id == l.Id).Withdraw(); done = "Your request is withdrawn."; Reload(); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action StartBusy() { markingBusy = true; busyAllDay = true; problem = ""; }
+  action StopBusy() { markingBusy = false; }
+  action SendBusy() {
+    problem = "";
+    try {
+      var me = CurrentPrincipal();
+      Unavailability.Mark(me!, busyDay, busyAllDay ? new TimeOnly(0, 0) : busyFrom, busyAllDay ? new TimeOnly(0, 0) : busyUntil);
+      markingBusy = false; done = "Noted — you will not be put on shifts then without being asked.";
+      Reload();
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Free(Unavailability u) {
+    done = ""; problem = "";
+    try { u.Forget(); Reload(); } catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    Stack(gap: 6) {
+      Row(gap: 6, wrap: Wrapping.Wrap) {
+        Metric("hours this week", text: view.WeekHours.ToString("0.##"));
+        Metric("next shift", text: view.Next != "" ? view.Next : "None yet");
+      }
+      if (done != "") { Alert(done, tone: Tone.Success); }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      Stack(gap: 2) {
+        SectionLabel("Coming up");
+        Stack(gap: 3, role: (view.Places.Count == 0) ? UiRole.Group : UiRole.List, label: "Coming up") {
+          if (view.Places.Count == 0) { EmptyState("No shifts yet", body: "Shifts you are put on, or pick up, appear here once they are on the rota."); }
+          foreach (var p in view.Places) {
+            ShiftCardView(p.Shift, note: p.Cover) {
+              if (p.Cover == "") { Button("Ask for cover", onPress: () => AskCover(p), size: Size.Sm, tone: Tone.Ghost); }
+              if (p.Cover != "") { Button("Take the request back", onPress: () => TakeBack(p), size: Size.Sm, tone: Tone.Ghost); }
+              if (p.CanDrop && p.Cover == "") { Button("Drop", onPress: () => Drop(p), size: Size.Sm, tone: Tone.Danger); }
+            }
+          }
+        }
+      }
+      if (view.Offers.Count > 0) {
+        Stack(gap: 2) {
+          SectionLabel("Cover you could take");
+          Stack(gap: 3, role: UiRole.List, label: "Cover you could take") {
+            foreach (var c in view.Offers) {
+              ShiftCardView(c.Shift, note: (c.Swap ? c.From + " offers a swap for your " + c.SwapFor : c.From + " asks for cover")
+                                          + (c.Reason != "" ? ": " + c.Reason : "")) {
+                Button(c.Swap ? "Swap" : "Take it", onPress: () => Take(c), size: Size.Sm, tone: Tone.Primary);
+              }
+            }
+          }
+        }
+      }
+      Stack(gap: 2) {
+        SectionLabel("Open shifts");
+        Stack(gap: 3, role: (view.Open.Count == 0) ? UiRole.Group : UiRole.List, label: "Open shifts") {
+          if (view.Open.Count == 0) { EmptyState("Nothing open for you", body: "A shift with a free place you can work appears here."); }
+          foreach (var s in view.Open) {
+            ShiftCardView(s) { Button("Claim", onPress: () => Claim(s), size: Size.Sm, tone: Tone.Primary); }
+          }
+        }
+      }
+      Row(gap: 6, align: Align.Start, wrap: Wrapping.Wrap) {
+        Stack(gap: 2, grow: 1, minW: "280px") {
+          Row(gap: 2, align: Align.Center) {
+            Box(grow: 1) { SectionLabel("Time off"); }
+            Button("Ask for time off", onPress: StartOff, size: Size.Sm);
+          }
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+                role: (view.TimeOff.Count == 0) ? UiRole.Group : UiRole.List, label: "Time off") {
+            if (view.TimeOff.Count == 0) { Box(p: 4) { Text("No time off asked for.", color: Colors.TextMuted); } }
+            foreach (var l in view.TimeOff) {
+              Row(gap: 3, align: Align.Center, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: l.Days) {
+                Stack(gap: 0, grow: 1, minW: "0") {
+                  Text(l.Days, fontWeight: FontWeight.Medium);
+                  if (l.Reason != "") { Text(l.Reason, fontSize: FontSize.Caption, color: Colors.TextMuted); }
+                }
+                Badge(l.State, tone: l.State == "Approved" ? Tone.Success : l.Waiting ? Tone.Warning : Tone.Ghost);
+                if (l.CanWithdraw) { Button("Withdraw", onPress: () => WithdrawOff(l), size: Size.Sm, tone: Tone.Ghost); }
+              }
+            }
+          }
+        }
+        Stack(gap: 2, grow: 1, minW: "280px") {
+          Row(gap: 2, align: Align.Center) {
+            Box(grow: 1) { SectionLabel("When you are not free"); }
+            Button("Add", onPress: StartBusy, size: Size.Sm);
+          }
+          Stack(gap: 0, bg: Colors.Surface, borderW: 1, border: Colors.Border, rounded: Radius.Lg, overflow: Overflow.Hidden,
+                role: (view.NotFree.Count == 0) ? UiRole.Group : UiRole.List, label: "When you are not free") {
+            if (view.NotFree.Count == 0) { Box(p: 4) { Text("Free any time.", color: Colors.TextMuted); } }
+            foreach (var u in view.NotFree) {
+              Row(gap: 3, align: Align.Center, px: 4, py: 3, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: u.InWords()) {
+                Text(u.InWords(), grow: 1);
+                Button("Remove", onPress: () => Free(u), size: Size.Sm, tone: Tone.Ghost);
+              }
+            }
+          }
+        }
+      }
+    }
+    if (covering != Guid.Empty) {
+      Dialog("Ask for cover for " + coverTitle, onDismiss: StopCover, subtitle: "Everyone who could work it sees the request. You stay on the shift until somebody takes it.") {
+        Field("Why (optional)", value: coverWhy);
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopCover, tone: Tone.Ghost);
+          Button("Ask for cover", onPress: SendCover, tone: Tone.Primary);
+        }
+      }
+    }
+    if (askingOff) {
+      Dialog("Ask for time off", onDismiss: StopOff, subtitle: "Whoever runs the rota approves it. You are not put on shifts on approved days.") {
+        Row(gap: 3, wrap: Wrapping.Wrap) {
+          Box(w: "200px") { DatePicker("First day", value: offFrom); }
+          Box(w: "200px") { DatePicker("Last day", value: offTo, clearable: true, placeholder: "The same day"); }
+        }
+        Field("Why (optional)", value: offWhy);
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopOff, tone: Tone.Ghost);
+          Button("Send request", onPress: SendOff, tone: Tone.Primary);
+        }
+      }
+    }
+    if (markingBusy) {
+      Dialog("When are you not free?", onDismiss: StopBusy, subtitle: "Every week. You can still be asked; you will not be put on then without it.") {
+        Box(w: "220px") { Dropdown("Day", value: busyDay); }
+        Checkbox("The whole day", value: busyAllDay);
+        if (!busyAllDay) {
+          Row(gap: 3, wrap: Wrapping.Wrap) {
+            Box(w: "160px") { TimePicker("From", value: busyFrom, minuteStep: 15); }
+            Box(w: "160px") { TimePicker("Until", value: busyUntil, minuteStep: 15); }
+          }
+        }
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: StopBusy, tone: Tone.Ghost);
+          Button("Save", onPress: SendBusy, tone: Tone.Primary);
+        }
+      }
+    }
+  }
+}

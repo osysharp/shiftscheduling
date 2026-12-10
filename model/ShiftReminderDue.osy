@@ -1,0 +1,6 @@
+namespace Osysharp.ShiftScheduling;
+
+/// A shift's reminder fell due: the app tells the person on it (`Assignment.Worker`). Raised once a place — and again
+/// for whoever takes a place over after its reminder went out.
+[Event("Shift reminder due")]
+public sealed class ShiftReminderDue { public ShiftAssignment Assignment; }

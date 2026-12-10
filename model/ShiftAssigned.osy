@@ -1,0 +1,5 @@
+namespace Osysharp.ShiftScheduling;
+
+/// Somebody was put on a shift (or claimed a place).
+[Event("Put on a shift")]
+public sealed class ShiftAssigned { public ShiftAssignment Assignment; }

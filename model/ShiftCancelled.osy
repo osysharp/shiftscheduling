@@ -1,0 +1,10 @@
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// A shift was cancelled. The people who were on it are named; their reminders are stopped.
+[Event("Shift cancelled")]
+public sealed class ShiftCancelled {
+  public Shift Shift;
+  public List<Principal> Workers;
+}

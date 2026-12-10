@@ -1,0 +1,167 @@
+// Cover and swaps. A person who cannot work a shift asks for cover — from anybody who may take it, or from one named
+// colleague — or offers a swap for a colleague's shift. Somebody takes it; where the app says so a manager approves; then
+// the place changes hands. Every step is asked of the same check as any other way onto a shift.
+
+namespace Osysharp.ShiftScheduling;
+
+using Osysharp.Identity;
+
+/// A request to hand a place to somebody else — or, with `InExchangeFor`, to swap it for theirs.
+[SuppressWarning("cost-row-rule-asked-of-every-caller")]
+public entity ShiftCoverRequest {
+  [Required, Immutable] ShiftAssignment Assignment;
+  /// Who asked — the person on the shift when they asked.
+  [Required, Immutable] Principal From;
+  /// One colleague it is offered to; anybody who may take the shift when empty.
+  [Immutable] Principal? OfferedTo;
+  /// A swap: the colleague's own place the asker takes in return.
+  [Immutable] ShiftAssignment? InExchangeFor;
+  [Immutable, MaxLength(300), Classification(Personal.Content)] string Reason = "";
+  [Immutable] DateTime At = DateTime.UtcNow;
+  CoverState State = CoverState.Open;
+  Principal? TakenBy;
+  DateTime? TakenAt;
+  Principal? DecidedBy;
+  DateTime? DecidedAt;
+  [MaxLength(300), Classification(Personal.Content)] string DecisionNote = "";
+
+  security {
+    allow read when ManagesShifts;
+    allow read when WorksShifts where OfferedTo == null || OfferedTo == user || From == user;
+    allow create, update, delete when IsAuthenticated;
+    deny create except via AskForCover, OfferSwap;
+    deny update State except via Accept, Decide, Withdraw;
+    deny update TakenBy, TakenAt except via Accept;
+    deny update DecidedBy except via Decide, RotaRecords.EraseOf;
+    deny update DecidedAt, DecisionNote except via Decide;
+    deny delete except via ShiftAssignment.Unassign, ShiftAssignment.Drop, RotaRecords.EraseOf;
+  }
+
+  /// Ask for somebody to take your place — anybody who may, or `to`, one colleague.
+  [Server, Authorize(WorksShifts)]
+  public static ShiftCoverRequest AskForCover(ShiftAssignment assignment, string reason = "", Principal? to = null) {
+    assignment.RequireMayAskForCover();
+    if (to != null && to.Id == CurrentPrincipal().Id) { throw new ValidationException("Offer it to somebody else."); }
+    var request = new ShiftCoverRequest { Assignment = assignment, From = CurrentPrincipal(), OfferedTo = to, Reason = reason.Trim() };
+    Raise(new CoverRequested { Request = request });
+    UnitOfWork.Commit();
+    return request;
+  }
+
+  /// Offer your place in exchange for a colleague's — `theirs`, a place they hold on another shift.
+  [Server, Authorize(WorksShifts)]
+  public static ShiftCoverRequest OfferSwap(ShiftAssignment assignment, ShiftAssignment theirs, string reason = "") {
+    assignment.RequireMayAskForCover();
+    if (theirs.Worker.Id == CurrentPrincipal().Id) { throw new ValidationException("That place is already yours."); }
+    if (theirs.Shift.State != ShiftState.Published || theirs.Shift.StartsAt <= DateTime.UtcNow) {
+      throw new ValidationException("Their shift must be on the rota and still to come.");
+    }
+    var request = new ShiftCoverRequest { Assignment = assignment, From = CurrentPrincipal(), OfferedTo = theirs.Worker,
+                                          InExchangeFor = theirs, Reason = reason.Trim() };
+    Raise(new CoverRequested { Request = request });
+    UnitOfWork.Commit();
+    return request;
+  }
+
+  /// Why `taker` may not take `request` now — "" when they may. Asked when it is taken and again when it is approved.
+  private string WhyNotTakenBy(Principal taker) {
+    if (this.State != CoverState.Open && this.State != CoverState.Taken) { return "That request is closed."; }
+    if (this.OfferedTo != null && this.OfferedTo.Id != taker.Id) { return "That request is for somebody else."; }
+    if (taker.Id == this.From.Id) { return "That is your own request."; }
+    var a = this.Assignment;
+    if (a.Worker.Id != this.From.Id) { return "That place has changed hands already."; }
+    // The taker leaves their own place in a swap, so it neither clashes nor counts against them.
+    var why = a.Shift.HardRefusal(taker, this.InExchangeFor);
+    if (why != "") { return why; }
+    if (this.InExchangeFor != null) {
+      var theirs = this.InExchangeFor!;
+      if (theirs.Worker.Id != taker.Id) { return "Their place has changed hands already."; }
+      var back = theirs.Shift.HardRefusal(this.From, a);
+      if (back != "") { return RotaWords.Name(this.From) + " cannot take yours: " + back; }
+    }
+    return "";
+  }
+
+  /// What follows a place changing hands: a reminder already sent goes again to whoever has it now, and the app is told.
+  private void Covered(bool remindTaker, bool remindAsker) {
+    if (remindTaker) { Raise(new ShiftReminderDue { Assignment = this.Assignment }); }
+    if (remindAsker && this.InExchangeFor != null) { Raise(new ShiftReminderDue { Assignment = this.InExchangeFor! }); }
+    Raise(new ShiftCovered { Request = this });
+  }
+
+  /// Take a request: the place is yours at once, or — where the app wants a manager's say — once they approve.
+  [Server, Authorize(WorksShifts)]
+  public ShiftCoverRequest Accept() {
+    var me = CurrentPrincipal();
+    if (this.State != CoverState.Open) { throw new ValidationException("Somebody has already taken that."); }
+    var why = this.WhyNotTakenBy(me);
+    if (why != "") { throw new ValidationException(why); }
+    this.TakenBy = me;
+    this.TakenAt = DateTime.UtcNow;
+    if (App.Setting<ShiftSchedulingSetup>().CoverNeedsApproval) {
+      this.State = CoverState.Taken;
+      Raise(new CoverTaken { Request = this });
+    } else {
+      // The place changes hands here, in the function the deny names — a helper would not be let past it.
+      var remindTaker = this.Assignment.Reminder == ReminderState.Sent;
+      var remindAsker = this.InExchangeFor != null && this.InExchangeFor!.Reminder == ReminderState.Sent;
+      this.Assignment.Worker = me;
+      if (this.InExchangeFor != null) { this.InExchangeFor!.Worker = this.From; }
+      this.State = CoverState.Covered;
+      this.Covered(remindTaker, remindAsker);
+    }
+    UnitOfWork.Commit();
+    return this;
+  }
+
+  /// Approve or decline a taken request. Approving checks again — times change — and refuses with the reason.
+  [Server, Authorize(ManagesShifts)]
+  public void Decide(bool approve, string note = "") {
+    if (this.State != CoverState.Taken) { throw new ValidationException("That request is not waiting for approval."); }
+    this.DecidedBy = CurrentPrincipal();
+    this.DecidedAt = DateTime.UtcNow;
+    this.DecisionNote = note.Trim();
+    if (!approve) {
+      this.State = CoverState.Declined;
+      Raise(new CoverDeclined { Request = this });
+      UnitOfWork.Commit();
+      return;
+    }
+    var why = this.WhyNotTakenBy(this.TakenBy!);
+    if (why != "") { throw new ValidationException(why); }
+    var remindTaker = this.Assignment.Reminder == ReminderState.Sent;
+    var remindAsker = this.InExchangeFor != null && this.InExchangeFor!.Reminder == ReminderState.Sent;
+    this.Assignment.Worker = this.TakenBy!;
+    if (this.InExchangeFor != null) { this.InExchangeFor!.Worker = this.From; }
+    this.State = CoverState.Covered;
+    this.Covered(remindTaker, remindAsker);
+    UnitOfWork.Commit();
+  }
+
+  /// Take your request back while nobody has it — or, as a manager, any request not yet covered.
+  [Server, Authorize(IsAuthenticated)]
+  public void Withdraw() {
+    if (this.From.Id != CurrentPrincipal().Id && !ManagesShifts) { throw new NotAuthorized("Only the person who asked can take it back."); }
+    if (this.State != CoverState.Open && this.State != CoverState.Taken) { return; }
+    if (this.State == CoverState.Taken && !ManagesShifts) { throw new ValidationException("Somebody has taken it — ask whoever runs the rota."); }
+    this.State = CoverState.Withdrawn;
+    UnitOfWork.Commit();
+  }
+
+  /// Requests `worker` could take now: offered to anybody or to them, still to come, not their own — soonest first.
+  public static List<ShiftCoverRequest> OffersFor(Principal worker, int take = 30) {
+    var now = DateTime.UtcNow;
+    var open = ShiftCoverRequest.Include(c => c.Assignment.Shift).Include(c => c.From)
+      .Where(c => c.State == CoverState.Open && c.From != worker && c.Assignment.Shift.StartsAt > now
+                  && (c.OfferedTo == null || c.OfferedTo == worker))
+      .OrderBy(c => c.Assignment.Shift.StartsAt).Take(100).ToList();
+    return open.Where(c => c.WhyNotTakenBy(worker) == "").Take(take).ToList();
+  }
+
+  /// Requests waiting for a manager: cover taken, waiting for approval — soonest shift first.
+  [Server, Authorize(ManagesShifts)]
+  public static List<ShiftCoverRequest> AwaitingApproval(int take = 100) {
+    return ShiftCoverRequest.Include(c => c.Assignment.Shift).Include(c => c.From).Include(c => c.TakenBy)
+      .Where(c => c.State == CoverState.Taken).OrderBy(c => c.Assignment.Shift.StartsAt).Take(take).ToList();
+  }
+}

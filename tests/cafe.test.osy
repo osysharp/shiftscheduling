@@ -48,6 +48,6 @@ int HeardCount(string what) { return Heard.Count(h => h.Event == what); }
 /// Put `worker` on the shift as the shift lead, past any warning.
 ShiftAssignment OnShift(Principal worker, string title) {
   ShiftAssignment? a = null;
-  runas(Dana) { a = AssignShift(ShiftNamed(title), worker, true).Assignment; }
+  runas(Dana) { a = ShiftAssignment.Assign(ShiftNamed(title), worker, true).Assignment; }
   return a!;
 }

@@ -20,8 +20,8 @@ void a_barista_sees_their_shifts_claims_an_open_one_and_asks_for_cover() {
   OnShift(Ada, "Opening");
   OnShift(Ada, "Espresso");
   OnShift(Bo, "Pastry prep");
-  runas(Bo) { RequestCover(ShiftAssignment.Single(a => a.Worker == Bo), "Exam that morning"); }
-  runas(Ada) { RequestTimeOff(new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 27), "Family visit"); }
+  runas(Bo) { ShiftCoverRequest.AskForCover(ShiftAssignment.Single(a => a.Worker == Bo), "Exam that morning"); }
+  runas(Ada) { TimeOffRequest.Submit(new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 27), "Family visit"); }
   Ui.Viewport(1280, 1000);
   Ui.SignInAs(Ada);
   Ui.Visit("/shifts");
@@ -93,11 +93,11 @@ void the_lead_builds_a_shift_fills_it_and_publishes_the_week() {
 [runas(Dana)]
 void the_lead_answers_time_off_and_approves_cover() {
   OnShift(Bo, "Closing");
-  runas(Bo) { RequestTimeOff(new DateOnly(2026, 11, 3), new DateOnly(2026, 11, 3), "Hospital appointment"); }
-  runas(Ada) { RequestTimeOff(new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 20), "Holiday"); }
+  runas(Bo) { TimeOffRequest.Submit(new DateOnly(2026, 11, 3), new DateOnly(2026, 11, 3), "Hospital appointment"); }
+  runas(Ada) { TimeOffRequest.Submit(new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 20), "Holiday"); }
   ShiftCoverRequest? request = null;
-  runas(Bo) { request = RequestCover(ShiftAssignment.Single(a => a.Worker == Bo), "Appointment"); }
-  runas(Cy) { AcceptCover(request!); }
+  runas(Bo) { request = ShiftCoverRequest.AskForCover(ShiftAssignment.Single(a => a.Worker == Bo), "Appointment"); }
+  runas(Cy) { request!.Accept(); }
   Ui.Viewport(1280, 1000);
   Ui.SignInAs(Dana);
   Ui.Visit("/staff/rota/requests");

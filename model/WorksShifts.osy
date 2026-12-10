@@ -1,0 +1,6 @@
+namespace Osysharp.ShiftScheduling;
+
+/// THE SEAM — who works shifts: reads the published rota and who is on each shift, claims open places, asks for time off
+/// and for cover. Nobody, until the app says: `policy WorksShifts => IsStaff;`. Somebody who runs the rota needs no second
+/// grant to read it.
+virtual policy WorksShifts => false;
