@@ -9,14 +9,14 @@
 // ⚑ THE CHECK READS AS THE CALLER. A worker claiming a shift reads their own qualifications; a manager putting somebody on
 //   needs to read theirs — answer `policy ChecksQualifications => IsManager;` (or whoever builds the rota).
 package Osysharp.ShiftScheduling.Qualifications {
-  version     "0.4.0";
-  minPlatform "0.28.0";
+  version     "0.5.0";
+  minPlatform "0.29.1";
   summary     "a rota position's requirements answered by Osysharp.Qualifications — nobody is put on a shift needing a qualification they do not hold in force that day, and the refusal says why in the qualifications kit's words.";
-  completes   Osysharp.ShiftScheduling@0, Osysharp.Qualifications@1;
+  completes   Osysharp.ShiftScheduling@1, Osysharp.Qualifications@1;
   layout "Osysharp.ShiftScheduling.Qualifications" members;
   model "model/*.osy";
   use Osysharp.Identity@0;
-  use Osysharp.ShiftScheduling@0;
+  use Osysharp.ShiftScheduling@1;
   use Osysharp.Qualifications@1;
   tests "tests";
 }

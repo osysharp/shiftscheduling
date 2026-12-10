@@ -36,7 +36,7 @@ using Osysharp.Qualifications;
 [Test(Tent)]
 [runas(Ada)]
 void a_volunteer_whose_certificate_holds_on_the_day_takes_the_post() {
-  Assert.True(ClaimShift(Shift.Single(s => s.Title == "Main stage post")).IsAssigned);
+  Assert.True(ShiftAssignment.Claim(Shift.Single(s => s.Title == "Main stage post")).IsAssigned);
 }
 ```
 
@@ -54,10 +54,10 @@ void a_certificate_that_lapses_before_the_shift_refuses_it_in_the_qualifications
   // It still holds today — what counts is the day of the shift.
   Assert.True(QualificationRecords.HasValid(Bo, "first-aid"));
   Assert.Equal("First aid post needs a first aid certificate: First aid certificate expired on 5 July 2026.",
-               ClaimShift(Shift.Single(s => s.Title == "Main stage post")).Message);
+               ShiftAssignment.Claim(Shift.Single(s => s.Title == "Main stage post")).Message);
   runas(Cat) {
     Qualification.Record(Bo, "first-aid");
-    Assert.True(AssignShift(Shift.Single(s => s.Title == "Main stage post"), Bo).IsAssigned);
+    Assert.True(ShiftAssignment.Assign(Shift.Single(s => s.Title == "Main stage post"), Bo).IsAssigned);
   }
 }
 ```
@@ -74,7 +74,7 @@ using Osysharp.Qualifications;
 [runas(Bo)]
 void a_doctor_on_the_festivals_own_register_meets_it_whatever_the_certificate_says() {
   runas(Cat) { new MedicalRegister { Doctor = Bo }; UnitOfWork.Commit(); }
-  Assert.True(ClaimShift(Shift.Single(s => s.Title == "Main stage post")).IsAssigned);
+  Assert.True(ShiftAssignment.Claim(Shift.Single(s => s.Title == "Main stage post")).IsAssigned);
 }
 ```
 
