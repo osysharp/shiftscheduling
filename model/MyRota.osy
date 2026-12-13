@@ -16,7 +16,7 @@ public class MyRota {
   /// trip: it is read on the server.
   [Server, Authorize(SeesShifts)]
   public static MyRota Read() {
-    var me = CurrentPrincipal();
+    var me = Principal.Current();
     var view = new MyRota();
     if (me == null) { return view; }
     var setup = App.Setting<ShiftSchedulingSetup>();

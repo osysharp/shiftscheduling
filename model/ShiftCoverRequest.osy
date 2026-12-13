@@ -41,8 +41,8 @@ public entity ShiftCoverRequest {
   [Server, Authorize(WorksShifts)]
   public static ShiftCoverRequest AskForCover(ShiftAssignment assignment, string reason = "", Principal? to = null) {
     assignment.RequireMayAskForCover();
-    if (to != null && to.Id == CurrentPrincipal().Id) { throw new ValidationException("Offer it to somebody else."); }
-    var request = new ShiftCoverRequest { Assignment = assignment, From = CurrentPrincipal(), OfferedTo = to, Reason = reason.Trim() };
+    if (to != null && to.Id == Principal.Current().Id) { throw new ValidationException("Offer it to somebody else."); }
+    var request = new ShiftCoverRequest { Assignment = assignment, From = Principal.Current(), OfferedTo = to, Reason = reason.Trim() };
     Raise(new CoverRequested { Request = request });
     UnitOfWork.Commit();
     return request;
@@ -52,11 +52,11 @@ public entity ShiftCoverRequest {
   [Server, Authorize(WorksShifts)]
   public static ShiftCoverRequest OfferSwap(ShiftAssignment assignment, ShiftAssignment theirs, string reason = "") {
     assignment.RequireMayAskForCover();
-    if (theirs.Worker.Id == CurrentPrincipal().Id) { throw new ValidationException("That place is already yours."); }
+    if (theirs.Worker.Id == Principal.Current().Id) { throw new ValidationException("That place is already yours."); }
     if (theirs.Shift.State != ShiftState.Published || theirs.Shift.StartsAt <= DateTime.UtcNow) {
       throw new ValidationException("Their shift must be on the rota and still to come.");
     }
-    var request = new ShiftCoverRequest { Assignment = assignment, From = CurrentPrincipal(), OfferedTo = theirs.Worker,
+    var request = new ShiftCoverRequest { Assignment = assignment, From = Principal.Current(), OfferedTo = theirs.Worker,
                                           InExchangeFor = theirs, Reason = reason.Trim() };
     Raise(new CoverRequested { Request = request });
     UnitOfWork.Commit();
@@ -92,7 +92,7 @@ public entity ShiftCoverRequest {
   /// Take a request: the place is yours at once, or — where the app wants a manager's say — once they approve.
   [Server, Authorize(WorksShifts)]
   public ShiftCoverRequest Accept() {
-    var me = CurrentPrincipal();
+    var me = Principal.Current();
     if (this.State != CoverState.Open) { throw new ValidationException("Somebody has already taken that."); }
     var why = this.WhyNotTakenBy(me);
     if (why != "") { throw new ValidationException(why); }
@@ -118,7 +118,7 @@ public entity ShiftCoverRequest {
   [Server, Authorize(ManagesShifts)]
   public void Decide(bool approve, string note = "") {
     if (this.State != CoverState.Taken) { throw new ValidationException("That request is not waiting for approval."); }
-    this.DecidedBy = CurrentPrincipal();
+    this.DecidedBy = Principal.Current();
     this.DecidedAt = DateTime.UtcNow;
     this.DecisionNote = note.Trim();
     if (!approve) {
@@ -141,7 +141,7 @@ public entity ShiftCoverRequest {
   /// Take your request back while nobody has it — or, as a manager, any request not yet covered.
   [Server, Authorize(IsAuthenticated)]
   public void Withdraw() {
-    if (this.From.Id != CurrentPrincipal().Id && !ManagesShifts) { throw new NotAuthorized("Only the person who asked can take it back."); }
+    if (this.From.Id != Principal.Current().Id && !ManagesShifts) { throw new NotAuthorized("Only the person who asked can take it back."); }
     if (this.State != CoverState.Open && this.State != CoverState.Taken) { return; }
     if (this.State == CoverState.Taken && !ManagesShifts) { throw new ValidationException("Somebody has taken it — ask whoever runs the rota."); }
     this.State = CoverState.Withdrawn;

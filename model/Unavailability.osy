@@ -22,7 +22,7 @@ public entity Unavailability {
   /// Mark an hour of the week you are never free. Somebody who runs the rota may mark it for anybody.
   [Server, Authorize(IsAuthenticated)]
   public static Unavailability Mark(Principal worker, DayOfWeek day, TimeOnly from, TimeOnly until, string note = "") {
-    if (worker.Id != CurrentPrincipal().Id && !ManagesShifts) {
+    if (worker.Id != Principal.Current().Id && !ManagesShifts) {
       throw new NotAuthorized("Only the person themself, or whoever runs the rota, can say when they are free.");
     }
     if (!WorksShifts && !ManagesShifts) { throw new NotAuthorized("You are not on the rota."); }

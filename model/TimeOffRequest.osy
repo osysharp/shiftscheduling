@@ -52,7 +52,7 @@ public entity TimeOffRequest {
         ? "Time off cannot start in the past."
         : $"Time off is asked for at least {setup.TimeOffNoticeDays} days ahead.");
     }
-    var me = CurrentPrincipal();
+    var me = Principal.Current();
     if (TimeOffRequest.Any(r => r.Worker == me && (r.State == TimeOffState.Pending || r.State == TimeOffState.Approved)
                                 && r.From <= to && r.To >= from)) {
       throw new ValidationException("You have already asked for time off on some of those days.");
@@ -68,7 +68,7 @@ public entity TimeOffRequest {
   public static TimeOffRequest Record(Principal worker, DateOnly from, DateOnly to, string reason = "") {
     if (to < from) { throw new ValidationException("Time off must end on or after the day it starts."); }
     var request = new TimeOffRequest { Worker = worker, From = from, To = to, Reason = reason.Trim(),
-                                       State = TimeOffState.Approved, DecidedBy = CurrentPrincipal(), DecidedAt = DateTime.UtcNow };
+                                       State = TimeOffState.Approved, DecidedBy = Principal.Current(), DecidedAt = DateTime.UtcNow };
     Raise(new TimeOffDecided { Request = request });
     UnitOfWork.Commit();
     return request;
@@ -80,7 +80,7 @@ public entity TimeOffRequest {
   public List<ShiftAssignment> Decide(bool approve, string note = "") {
     if (this.State != TimeOffState.Pending) { throw new ValidationException("That request has already been answered."); }
     this.State = approve ? TimeOffState.Approved : TimeOffState.Declined;
-    this.DecidedBy = CurrentPrincipal();
+    this.DecidedBy = Principal.Current();
     this.DecidedAt = DateTime.UtcNow;
     this.DecisionNote = note.Trim();
     Raise(new TimeOffDecided { Request = this });
@@ -97,7 +97,7 @@ public entity TimeOffRequest {
   /// Take back a request — one still waiting, or approved time off that has not started.
   [Server, Authorize(IsAuthenticated)]
   public void Withdraw() {
-    if (this.Worker.Id != CurrentPrincipal().Id && !ManagesShifts) {
+    if (this.Worker.Id != Principal.Current().Id && !ManagesShifts) {
       throw new NotAuthorized("Only the person who asked, or whoever runs the rota, can take this back.");
     }
     if (this.State == TimeOffState.Declined || this.State == TimeOffState.Withdrawn) { return; }

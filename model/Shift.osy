@@ -59,7 +59,7 @@ public entity Shift {
   /// The hard reasons `worker` cannot be on `shift`, whoever asks — "" when there is none. `leaving` is a place the
   /// person gives up in the same move (a swap), so it neither clashes nor counts.
   internal string HardRefusal(Principal worker, ShiftAssignment? leaving) {
-    var who = worker.Id == CurrentPrincipal().Id ? "You are" : RotaWords.Name(worker) + " is";
+    var who = worker.Id == Principal.Current().Id ? "You are" : RotaWords.Name(worker) + " is";
     if (this.State == ShiftState.Cancelled) { return "This shift is cancelled."; }
     if (this.StartsAt <= DateTime.UtcNow) { return "This shift has already started."; }
     if (ShiftAssignment.Any(a => a.Shift == this && a.Worker == worker)) { return who + " already on this shift."; }
@@ -100,7 +100,7 @@ public entity Shift {
 
   /// What a manager may go past knowingly — "" when nothing: a weekly unavailability, the week's hours cap.
   internal string Warning(Principal worker, ShiftAssignment? leaving) {
-    var who = worker.Id == CurrentPrincipal().Id ? "You are" : RotaWords.Name(worker) + " is";
+    var who = worker.Id == Principal.Current().Id ? "You are" : RotaWords.Name(worker) + " is";
     foreach (var u in Unavailability.Where(u => u.Worker == worker).Take(50).ToList()) {
       if (u.Overlaps(this.StartsAt, this.EndsAt)) { return who + " not free " + u.InWords() + "."; }
     }
@@ -133,7 +133,7 @@ public entity Shift {
   }
 
   internal void Removed(Principal worker, int slot) {
-    Raise(new ShiftUnassigned { Shift = this, Worker = worker, Slot = slot, By = CurrentPrincipal() });
+    Raise(new ShiftUnassigned { Shift = this, Worker = worker, Slot = slot, By = Principal.Current() });
     UnitOfWork.Commit();
   }
 

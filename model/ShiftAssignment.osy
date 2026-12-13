@@ -42,7 +42,7 @@ public entity ShiftAssignment {
     UnitOfWork.Commit();
     var shift = this.Shift;
     return new ShiftOutcome { Result = ShiftResult.Assigned, Assignment = this,
-                              Message = this.Worker.Id == CurrentPrincipal().Id ? "You are on " + shift.Title + "." : RotaWords.Name(this.Worker) + " is on " + shift.Title + "." };
+                              Message = this.Worker.Id == Principal.Current().Id ? "You are on " + shift.Title + "." : RotaWords.Name(this.Worker) + " is on " + shift.Title + "." };
   }
 
   /// Put `worker` on `shift` — a draft or a published one — in its lowest free place. Refused, with the reason, for what
@@ -60,7 +60,7 @@ public entity ShiftAssignment {
     var slot = shift.FirstFreePlace();
     if (slot == 0) { return ShiftOutcome.Refused("This shift is full."); }
     // Made here, in the function the deny names — a helper would not be let past it.
-    return (new ShiftAssignment { Shift = shift, Worker = worker, Slot = slot, AssignedBy = CurrentPrincipal() }).Placed();
+    return (new ShiftAssignment { Shift = shift, Worker = worker, Slot = slot, AssignedBy = Principal.Current() }).Placed();
   }
 
   /// Claim an open place on a published shift for yourself — where the app lets workers claim. Refused, with the reason,
@@ -69,7 +69,7 @@ public entity ShiftAssignment {
   public static ShiftOutcome Claim(Osysharp.ShiftScheduling.Shift shift) {
     if (!App.Setting<ShiftSchedulingSetup>().WorkersClaimOpenShifts) { return ShiftOutcome.Refused("Shifts are given out by whoever runs the rota."); }
     if (shift.State == ShiftState.Draft) { return ShiftOutcome.Refused("This shift is not on the rota yet."); }
-    var me = CurrentPrincipal();
+    var me = Principal.Current();
     var why = shift.WhyNotOn(me);
     if (why != "") { return ShiftOutcome.Refused(why); }
     var slot = shift.FirstFreePlace();
@@ -93,7 +93,7 @@ public entity ShiftAssignment {
   /// Otherwise ask for cover (`ShiftCoverRequest.AskForCover`).
   [Server, Authorize(IsAuthenticated)]
   public void Drop() {
-    if (this.Worker.Id != CurrentPrincipal().Id) { throw new NotAuthorized("Only the person on it can give this place up."); }
+    if (this.Worker.Id != Principal.Current().Id) { throw new NotAuthorized("Only the person on it can give this place up."); }
     var setup = App.Setting<ShiftSchedulingSetup>();
     if (!setup.WorkersMayDrop) { throw new ValidationException("Ask for cover instead — somebody takes the shift, and you are off it."); }
     if (this.Shift.StartsAt - DateTime.UtcNow < setup.DropCutoff) {
@@ -104,11 +104,11 @@ public entity ShiftAssignment {
     StopReminder(this.Id);
     foreach (var c in ShiftCoverRequest.Where(c => c.Assignment == this || c.InExchangeFor == this).Take(50).ToList()) { c.Delete(); }
     this.Delete();
-    shift.Removed(CurrentPrincipal(), slot);
+    shift.Removed(Principal.Current(), slot);
   }
 
   internal void RequireMayAskForCover() {
-    if (this.Worker.Id != CurrentPrincipal().Id) { throw new NotAuthorized("Only the person on the shift can ask for cover."); }
+    if (this.Worker.Id != Principal.Current().Id) { throw new NotAuthorized("Only the person on the shift can ask for cover."); }
     if (this.Shift.State != ShiftState.Published) { throw new ValidationException("That shift is not on the rota."); }
     if (this.Shift.StartsAt <= DateTime.UtcNow) { throw new ValidationException("That shift has already started."); }
     if (ShiftCoverRequest.Any(c => c.Assignment == this && (c.State == CoverState.Open || c.State == CoverState.Taken))) {

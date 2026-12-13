@@ -84,7 +84,7 @@ public component MyShifts() {
   action SendBusy() {
     problem = "";
     try {
-      var me = CurrentPrincipal();
+      var me = Principal.Current();
       Unavailability.Mark(me!, busyDay, busyAllDay ? new TimeOnly(0, 0) : busyFrom, busyAllDay ? new TimeOnly(0, 0) : busyUntil);
       markingBusy = false; done = "Noted — you will not be put on shifts then without being asked.";
       Reload();
